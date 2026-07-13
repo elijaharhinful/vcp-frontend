@@ -47,7 +47,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 /**
  * @summary Verify a Communication ID (public, no auth).
  */
-export const verifyControllerVerify = (
+export const verifyControllerLookup = (
     id: string,
  signal?: AbortSignal
 ) => {
@@ -62,69 +62,69 @@ export const verifyControllerVerify = (
 
 
 
-export const getVerifyControllerVerifyQueryKey = (id: string,) => {
+export const getVerifyControllerLookupQueryKey = (id: string,) => {
     return [
     `/api/verify/${id}`
     ] as const;
     }
 
 
-export const getVerifyControllerVerifyQueryOptions = <TData = Awaited<ReturnType<typeof verifyControllerVerify>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerVerify>>, TError, TData>>, }
+export const getVerifyControllerLookupQueryOptions = <TData = Awaited<ReturnType<typeof verifyControllerLookup>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerLookup>>, TError, TData>>, }
 ) => {
 
 const {query: queryOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getVerifyControllerVerifyQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getVerifyControllerLookupQueryKey(id);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof verifyControllerVerify>>> = ({ signal }) => verifyControllerVerify(id, signal);
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof verifyControllerLookup>>> = ({ signal }) => verifyControllerLookup(id, signal);
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof verifyControllerVerify>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof verifyControllerLookup>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type VerifyControllerVerifyQueryResult = NonNullable<Awaited<ReturnType<typeof verifyControllerVerify>>>
-export type VerifyControllerVerifyQueryError = unknown
+export type VerifyControllerLookupQueryResult = NonNullable<Awaited<ReturnType<typeof verifyControllerLookup>>>
+export type VerifyControllerLookupQueryError = unknown
 
 
-export function useVerifyControllerVerify<TData = Awaited<ReturnType<typeof verifyControllerVerify>>, TError = unknown>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerVerify>>, TError, TData>> & Pick<
+export function useVerifyControllerLookup<TData = Awaited<ReturnType<typeof verifyControllerLookup>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerLookup>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof verifyControllerVerify>>,
+          Awaited<ReturnType<typeof verifyControllerLookup>>,
           TError,
-          Awaited<ReturnType<typeof verifyControllerVerify>>
+          Awaited<ReturnType<typeof verifyControllerLookup>>
         > , 'initialData'
       >, }
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useVerifyControllerVerify<TData = Awaited<ReturnType<typeof verifyControllerVerify>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerVerify>>, TError, TData>> & Pick<
+export function useVerifyControllerLookup<TData = Awaited<ReturnType<typeof verifyControllerLookup>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerLookup>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof verifyControllerVerify>>,
+          Awaited<ReturnType<typeof verifyControllerLookup>>,
           TError,
-          Awaited<ReturnType<typeof verifyControllerVerify>>
+          Awaited<ReturnType<typeof verifyControllerLookup>>
         > , 'initialData'
       >, }
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useVerifyControllerVerify<TData = Awaited<ReturnType<typeof verifyControllerVerify>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerVerify>>, TError, TData>>, }
+export function useVerifyControllerLookup<TData = Awaited<ReturnType<typeof verifyControllerLookup>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerLookup>>, TError, TData>>, }
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Verify a Communication ID (public, no auth).
  */
 
-export function useVerifyControllerVerify<TData = Awaited<ReturnType<typeof verifyControllerVerify>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerVerify>>, TError, TData>>, }
+export function useVerifyControllerLookup<TData = Awaited<ReturnType<typeof verifyControllerLookup>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verifyControllerLookup>>, TError, TData>>, }
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getVerifyControllerVerifyQueryOptions(id,options)
+  const queryOptions = getVerifyControllerLookupQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

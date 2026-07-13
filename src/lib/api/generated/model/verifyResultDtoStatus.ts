@@ -12,4 +12,5 @@ export type VerifyResultDtoStatus = typeof VerifyResultDtoStatus[keyof typeof Ve
 export const VerifyResultDtoStatus = {
   VERIFIED: 'VERIFIED',
   NOT_FOUND: 'NOT_FOUND',
+  REVOKED: 'REVOKED',
 } as const;
