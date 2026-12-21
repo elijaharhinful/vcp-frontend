@@ -167,37 +167,132 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
 }
 
 function RevokeMenu({ row }: { row: Row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Popover
+        align="end"
+        label={`Actions for ${row.name}`}
+        triggerClassName="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink"
+        trigger={<MoreHorizontal className="h-4 w-4" />}
+      >
+        {(close) => (
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-npp-red hover:bg-red-50"
+            onClick={() => {
+              close();
+              setOpen(true);
+            }}
+          >
+            <Ban className="h-4 w-4" aria-hidden="true" /> Revoke account
+          </button>
+        )}
+      </Popover>
+      {open && <RevokeDialog row={row} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function RevokeDialog({ row, onClose }: { row: Row; onClose: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [withdraw, setWithdraw] = useState(true);
+  const n = row.publishedCount;
+  const titleId = `revoke-title-${row.id}`;
+
   return (
-    <Popover
-      align="end"
-      label={`Actions for ${row.name}`}
-      triggerClassName="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink"
-      trigger={pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !pending) e.currentTarget.close();
+      }}
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl text-left border border-slate-200 bg-white p-0 text-ink shadow-xl backdrop:bg-ink/50"
     >
-      {(close) => (
-        <button
-          type="button"
-          role="menuitem"
-          className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-npp-red hover:bg-red-50"
-          onClick={() => {
-            close();
-            const reason = prompt(
-              `Revoke ${row.name}? They are signed out at once and everything they published stops verifying.\n\nReason:`,
-            );
-            if (reason === null) return;
-            start(async () => {
-              const res = await revokeAccountAction(row.id, reason);
-              if (!res.ok) alert(res.error);
-              else router.refresh();
-            });
-          }}
+      <form
+        className="p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const reason = String(new FormData(e.currentTarget).get("reason") ?? "");
+          const dialog = e.currentTarget.closest("dialog");
+          setError(null);
+          start(async () => {
+            const res = await revokeAccountAction(row.id, reason, withdraw && n > 0);
+            if (!res.ok) return setError(res.error);
+            dialog?.close();
+            router.refresh();
+          });
+        }}
+      >
+        <h2 id={titleId} className="text-xl font-black uppercase tracking-tight">
+          Revoke {row.name}?
+        </h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+          They are signed out on every device at once and can no longer sign in.
+        </p>
+
+        <label htmlFor={`revoke-reason-${row.id}`} className="mt-5 block text-sm font-medium text-ink">
+          Reason (kept in the audit log)
+        </label>
+        <textarea
+          id={`revoke-reason-${row.id}`}
+          name="reason"
+          rows={2}
+          placeholder="Phone reported stolen"
+          className={`${inputCls} mt-1.5 resize-none`}
+        />
+
+        <label
+          className={`mt-5 flex gap-3 rounded-lg border p-3.5 ${n > 0 ? "cursor-pointer border-slate-200 hover:bg-slate-50" : "border-slate-100 text-slate-500"}`}
         >
-          <Ban className="h-4 w-4" aria-hidden="true" /> Revoke account
-        </button>
-      )}
-    </Popover>
+          <input
+            type="checkbox"
+            checked={withdraw && n > 0}
+            disabled={n === 0}
+            onChange={(e) => setWithdraw(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-npp-red"
+          />
+          <span className="text-[15px] leading-snug">
+            <span className="font-semibold">
+              {n === 0
+                ? "Nothing published to withdraw"
+                : `Also withdraw ${n === 1 ? "the 1 message" : `all ${n} messages`} they published`}
+            </span>
+            <span className="mt-0.5 block text-sm text-slate-600">
+              {n === 0
+                ? "This officer has no live published messages."
+                : "Tick this if the account was compromised. Withdrawn messages show as REVOKED to anyone who checks them. Untick it if the officer simply left and their messages still stand."}
+            </span>
+          </span>
+        </label>
+
+        {error && (
+          <p role="alert" className="mt-4 text-sm font-medium text-npp-red">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={(e) => e.currentTarget.closest("dialog")?.close()}
+            className={btn.outline}
+          >
+            Cancel
+          </button>
+          <button type="submit" disabled={pending} className={btn.red}>
+            {pending && <Loader2 className="h-4 w-4 animate-spin" />} Revoke account
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 

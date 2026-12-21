@@ -30,7 +30,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       <Brush className="mt-2 w-32" />
       <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-600">
         Officers cannot sign up. Create each account here and give them the temporary password in person. Revoking an
-        account signs it out everywhere and withdraws everything it published.
+        account signs it out everywhere and can also withdraw everything it published.
       </p>
       <AccountsTable
         data={data}
