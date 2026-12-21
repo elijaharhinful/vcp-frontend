@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { auditLog, communications, organizations } from "@/db/domain-schema";
@@ -142,6 +142,7 @@ export async function listAccounts(actor: Actor, p: AccountListParams) {
         twoFactorEnabled: user.twoFactorEnabled,
         createdAt: user.createdAt,
         orgName: organizations.name,
+        publishedCount: sql<number>`(select count(*)::int from ${communications} where ${communications.authorId} = ${user.id} and ${communications.status} = 'PUBLISHED')`,
       })
       .from(user)
       .leftJoin(organizations, eq(organizations.id, user.orgId))
@@ -163,21 +164,24 @@ export async function listAccounts(actor: Actor, p: AccountListParams) {
   };
 }
 
-// FR-22: immediate revocation. Banning ends every session at once; the
-// account's published communications are flagged REVOKED so a compromised
-// officer's past output stops verifying.
-export async function revokeAccount(actor: Actor, accountId: string, reason: string) {
+// FR-22: immediate revocation. Banning ends every session at once. When
+// `withdraw` is set (the default: a compromised account is the common case),
+// the account's published communications are also flagged REVOKED so its past
+// output stops verifying. An officer who simply left keeps theirs valid.
+export async function revokeAccount(actor: Actor, accountId: string, reason: string, withdraw = true) {
   if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
   if (accountId === actor.id) throw new ActionError("You can't revoke your own account.");
   await auth.api.banUser({
     body: { userId: accountId, banReason: reason || "Revoked by admin" },
     headers: await headers(),
   });
-  const flagged = await db
-    .update(communications)
-    .set({ status: "REVOKED" })
-    .where(and(eq(communications.authorId, accountId), eq(communications.status, "PUBLISHED")))
-    .returning({ id: communications.id });
+  const flagged = withdraw
+    ? await db
+        .update(communications)
+        .set({ status: "REVOKED" })
+        .where(and(eq(communications.authorId, accountId), eq(communications.status, "PUBLISHED")))
+        .returning({ id: communications.id })
+    : [];
   // One entry per withdrawn message, so its public result can say why.
   await Promise.all(
     flagged.map((c) =>
@@ -193,7 +197,7 @@ export async function revokeAccount(actor: Actor, accountId: string, reason: str
   await logAudit({
     action: "ACCOUNT_DISABLED",
     actorId: actor.id,
-    metadata: { targetAccountId: accountId, communicationsFlagged: flagged.length, reason },
+    metadata: { targetAccountId: accountId, withdrawPublished: withdraw, communicationsFlagged: flagged.length, reason },
   });
   return flagged.length;
 }

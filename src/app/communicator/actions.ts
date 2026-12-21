@@ -102,8 +102,8 @@ export async function createAccountAction(input: z.input<typeof accountSchema>) 
   });
 }
 
-export async function revokeAccountAction(accountId: string, reason: string) {
-  return run((actor) => revokeAccount(actor, accountId, reason.trim()));
+export async function revokeAccountAction(accountId: string, reason: string, withdraw: boolean) {
+  return run((actor) => revokeAccount(actor, accountId, reason.trim(), withdraw === true));
 }
 
 const orgSchema = z.object({

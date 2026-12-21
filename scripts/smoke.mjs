@@ -184,6 +184,22 @@ try {
   await shot("e2e-11-admin-dashboard");
   await page.goto(`${BASE}/communicator/security`, { waitUntil: "networkidle0" });
   await shot("e2e-12-security", false);
+
+  // Revoke the officer but keep what they published (FR-22, withdraw unticked)
+  await page.goto(`${BASE}/communicator/admin/accounts?q=${encodeURIComponent(OFFICER.name)}`, { waitUntil: "networkidle0" });
+  await page.click(`button[aria-label="Actions for ${OFFICER.name}"]`);
+  const [revAcc] = await page.$$("xpath/.//button[@role='menuitem'][contains(., 'Revoke account')]");
+  await revAcc.click();
+  await page.waitForSelector("dialog[open]");
+  ok("revoke dialog counts published", (await page.$eval("dialog[open]", (d) => d.innerText)).includes("all 2 messages"));
+  await page.type("dialog[open] textarea", "Left the role");
+  await page.click("dialog[open] input[type=checkbox]");
+  await shot("e2e-13-revoke-account", false);
+  await page.click("dialog[open] button[type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"), { timeout: 20000 });
+  await waitText("Revoked");
+  await page.goto(`${BASE}/verify/${imgId}`, { waitUntil: "networkidle0" });
+  ok("officer revoked, unticked: message still verifies", (await text()).toUpperCase().includes("VERIFIED GENUINE"));
 } catch (e) {
   ok("unexpected error", false, e.message);
   await shot("e2e-error").catch(() => {});
