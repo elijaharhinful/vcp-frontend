@@ -9,7 +9,7 @@ import { DataTable, downloadCsv, useTablePrefs, type Column } from "@/components
 import { Popover } from "@/components/data-table/popover";
 import { useTableUrl } from "@/components/data-table/use-table-url";
 import { LEVEL_LABEL, type OrgLevel } from "@/lib/enums";
-import { formatDate, formatDateTime } from "@/lib/share";
+import { formatDateTime, formatShortDate as formatDate } from "@/lib/share";
 import type { listAccounts } from "@/server/accounts";
 import { createAccountAction, revokeAccountAction } from "../../actions";
 

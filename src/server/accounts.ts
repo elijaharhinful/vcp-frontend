@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
@@ -7,6 +6,7 @@ import { auditLog, communications, organizations } from "@/db/domain-schema";
 import { auth, type CommsRole } from "@/lib/auth";
 import { ActionError, type Actor } from "./actor";
 import { logAudit } from "./audit";
+import { revalidateVerify } from "./revalidate";
 
 // ---- Organizations ---------------------------------------------------------
 
@@ -189,7 +189,7 @@ export async function revokeAccount(actor: Actor, accountId: string, reason: str
       }),
     ),
   );
-  for (const c of flagged) revalidatePath(`/verify/${c.id}`);
+  for (const c of flagged) revalidateVerify(c.id);
   await logAudit({
     action: "ACCOUNT_DISABLED",
     actorId: actor.id,

@@ -11,7 +11,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
-    "storage:init": "tsx scripts/storage-init.ts"
+    "storage:init": "tsx scripts/storage-init.ts",
+    "demo:seed": "tsx scripts/demo-seed.ts",
+    "demo:clear": "tsx scripts/demo-clear.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

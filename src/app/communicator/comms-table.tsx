@@ -29,7 +29,7 @@ import { Popover } from "@/components/data-table/popover";
 import { useTableUrl } from "@/components/data-table/use-table-url";
 import { StatusBadge, STATUS_META } from "@/components/status-badge";
 import { COMM_STATUSES, FORMAT_LABEL, LEVEL_LABEL, type CommStatus } from "@/lib/enums";
-import { formatDate, formatDateTime, verifyLine, whatsappUrl } from "@/lib/share";
+import { formatDateTime, formatShortDate, verifyLine, whatsappUrl } from "@/lib/share";
 import { cn } from "@/lib/utils";
 import type { CommunicationRow } from "@/server/comms";
 
@@ -87,9 +87,8 @@ export function CommsTable({
       header: "Title",
       hideable: false,
       head: <SortHeader url={url} id="title">Title</SortHeader>,
-      className: "min-w-[260px] max-w-[420px]",
       cell: (r) => (
-        <div className="min-w-0">
+        <div className="w-[230px] xl:w-[245px]">
           <Link
             href={`/communicator/${r.id}`}
             className="font-semibold leading-snug text-ink underline-offset-4 hover:text-npp-blue hover:underline"
@@ -114,7 +113,7 @@ export function CommsTable({
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-700">
             <Icon className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            {FORMAT_LABEL[r.format]}
+            {r.format === "TEXT" ? "Text" : r.format === "IMAGE" ? "Image" : "PDF"}
           </span>
         );
       },
@@ -123,15 +122,14 @@ export function CommsTable({
       id: "org",
       header: "Organisation",
       defaultHidden: !isAdmin,
-      className: "min-w-[180px]",
       cell: (r) => (
         <div className="leading-tight">
-          <p className="text-ink">{r.orgName}</p>
+          <p className="max-w-[190px] text-[13px] text-ink">{r.orgName}</p>
           <p className="text-[12px] text-slate-600">{LEVEL_LABEL[r.orgLevel]}</p>
         </div>
       ),
     },
-    { id: "author", header: "Author", cell: (r) => <span className="whitespace-nowrap">{r.authorName}</span> },
+    { id: "author", header: "Author", cell: (r) => <span className="block max-w-[130px]">{r.authorName}</span> },
     {
       id: "approver",
       header: "Approver",
@@ -144,7 +142,7 @@ export function CommsTable({
       head: <SortHeader url={url} id="createdAt">Created</SortHeader>,
       cell: (r) => (
         <time dateTime={new Date(r.createdAt).toISOString()} title={formatDateTime(r.createdAt)} className="whitespace-nowrap tabular-nums text-slate-700">
-          {formatDate(r.createdAt)}
+          {formatShortDate(r.createdAt)}
         </time>
       ),
     },
@@ -155,7 +153,7 @@ export function CommsTable({
       cell: (r) =>
         r.publishedAt ? (
           <time dateTime={new Date(r.publishedAt).toISOString()} title={formatDateTime(r.publishedAt)} className="whitespace-nowrap tabular-nums text-slate-700">
-            {formatDate(r.publishedAt)}
+            {formatShortDate(r.publishedAt)}
           </time>
         ) : (
           <span className="text-slate-400">Not yet</span>

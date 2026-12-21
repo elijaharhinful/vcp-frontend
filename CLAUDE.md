@@ -32,6 +32,9 @@ public, no-login verification portal and the signed-in communicator/admin app. R
 - `pnpm typecheck`, `pnpm lint`
 - `pnpm db:generate` (after schema changes), `pnpm db:migrate`, `pnpm db:seed`
 - `pnpm storage:init` (creates the bucket in MinIO)
+- `pnpm demo:seed` / `pnpm demo:clear`: fictional demo officers (`@demo.invalid` emails) and 21
+  messages through the real workflow; needs `DEMO_OFFICER_PASSWORD`. For production, run with the
+  production env (signing keys, `NEXT_PUBLIC_SITE_URL`) so QR codes and verify lines are valid.
 - `node scripts/smoke.mjs [baseUrl]`: end-to-end UI test against a running app (needs the seeded
   admin; set `PUPPETEER_EXECUTABLE_PATH` if Puppeteer's Chrome is missing)
 

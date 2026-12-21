@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { alias } from "drizzle-orm/pg-core";
 import {
   and,
@@ -26,6 +25,7 @@ import {
 } from "@/db/domain-schema";
 import { ActionError, type Actor } from "./actor";
 import { logAudit } from "./audit";
+import { revalidateVerify } from "./revalidate";
 import { renderFlyerPng, renderPdf, shareText } from "./render";
 import {
   buildQrPayload,
@@ -293,7 +293,7 @@ export async function publish(actor: Actor, id: string): Promise<void> {
     communicationId: id,
     metadata: { format: comm.format, contentHash },
   });
-  revalidatePath(`/verify/${id}`);
+  revalidateVerify(id);
 }
 
 export async function revoke(actor: Actor, id: string, reason: string): Promise<void> {
@@ -306,5 +306,5 @@ export async function revoke(actor: Actor, id: string, reason: string): Promise<
     communicationId: id,
     metadata: reason ? { reason } : null,
   });
-  revalidatePath(`/verify/${id}`);
+  revalidateVerify(id);
 }
