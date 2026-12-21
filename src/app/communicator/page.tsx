@@ -1,90 +1,55 @@
-"use client";
-
+import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { Plus, FileText, Image as ImageIcon, Type } from "lucide-react";
+import { Brush, btn } from "@/components/brand";
+import { COMM_FORMATS, COMM_STATUSES } from "@/lib/enums";
+import { verifyHost } from "@/lib/site";
+import { dateParam, int, list, one, pick, type RawSearchParams } from "@/lib/table-params";
+import { getOrganization, listOrganizations } from "@/server/accounts";
+import { requireActor } from "@/server/actor";
+import { listCommunications, SORTABLE } from "@/server/comms";
+import { CommsTable } from "./comms-table";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { StatusBadge } from "@/components/status-badge";
-import { commsControllerList } from "@/lib/api/generated/communications/communications";
-import { CommunicationDtoFormat } from "@/lib/api/generated/model";
-import type { CommunicationDto } from "@/lib/api/generated/model";
-
-function FormatIcon({ format }: { format: string }) {
-  if (format === CommunicationDtoFormat.IMAGE)
-    return <ImageIcon className="size-4" />;
-  if (format === CommunicationDtoFormat.PDF)
-    return <FileText className="size-4" />;
-  return <Type className="size-4" />;
-}
-
-export default function CommunicatorDashboard() {
-  const { data, isLoading } = useQuery({
-    queryKey: ["communications"],
-    queryFn: ({ signal }) => commsControllerList(signal),
-  });
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
+  const actor = await requireActor();
+  const sp = await searchParams;
+  const params = {
+    q: one(sp, "q"),
+    status: list(sp, "status", COMM_STATUSES),
+    format: list(sp, "format", COMM_FORMATS),
+    orgId: one(sp, "org"),
+    from: dateParam(sp, "from"),
+    to: dateParam(sp, "to", true),
+    sort: pick(one(sp, "sort"), SORTABLE, "createdAt"),
+    dir: pick(one(sp, "dir"), ["asc", "desc"] as const, "desc"),
+    page: int(sp, "page", 1),
+    pageSize: int(sp, "size", 20),
+  };
+  const [data, orgs, org] = await Promise.all([
+    listCommunications(actor, params),
+    actor.isAdmin ? listOrganizations() : Promise.resolve([]),
+    getOrganization(actor.orgId),
+  ]);
+  const totalAll = Object.values(data.statusCounts).reduce((a, b) => a + (b ?? 0), 0);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+    <main className="mx-auto max-w-7xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">
-            Communications
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Draft, publish, and share verified messages.
-          </p>
+          <p className="text-sm text-slate-600">{actor.isAdmin ? "All organisations" : org?.name}</p>
+          <h1 className="mt-1 text-4xl font-black uppercase leading-none tracking-tight sm:text-5xl">Communications</h1>
+          <Brush className="mt-2 w-40" />
         </div>
-        <Button render={<Link href="/communicator/new">New message</Link>}>
-          <Plus className="size-4" />
-          New message
-        </Button>
+        <Link href="/communicator/new" className={btn.primary}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> New communication
+        </Link>
       </div>
 
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      ) : !data || data.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-            <p className="text-sm text-muted-foreground">
-              No communications yet.
-            </p>
-            <Button
-              render={<Link href="/communicator/new">Draft your first message</Link>}
-              variant="outline"
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {data.map((c: CommunicationDto) => (
-            <Link key={c.id} href={`/communicator/${c.id}`}>
-              <Card className="transition-colors hover:border-primary/40">
-                <CardContent className="flex items-center justify-between gap-4 py-4">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      <FormatIcon format={c.format} />
-                      <span className="truncate font-medium">
-                        {c.title || "Untitled message"}
-                      </span>
-                    </div>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {c.canonicalContent}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <StatusBadge status={c.status} />
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {c.id}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
+      <CommsTable
+        data={{ ...data, totalAll }}
+        isAdmin={actor.isAdmin}
+        orgs={orgs.map((o) => ({ value: o.id, label: o.name }))}
+        host={verifyHost()}
+      />
+    </main>
   );
 }

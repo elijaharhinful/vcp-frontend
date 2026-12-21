@@ -43,3 +43,7 @@ next-env.d.ts
 
 # design screenshot scratch output (setup doc §3)
 screenshots/
+
+# slop-checker raw outputs (keep the markdown reports only)
+slop-report/*.json
+slop-report/*.html

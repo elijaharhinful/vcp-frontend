@@ -1,149 +1,69 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* NPP Verify design tokens (from the approved MagicOS design and
+   newpatrioticparty.org). Fonts come from next/font in layout.tsx. */
+@theme {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-hand: var(--font-caveat-brush), cursive;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-brand-blue: var(--brand-blue);
-  --color-brand-red: var(--brand-red);
-  --color-npp-navy: var(--npp-navy);
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-npp-blue: #193cb8;
+  --color-npp-blue-hover: #15319a;
+  --color-npp-deep: #1c398e;
+  --color-npp-red: #e40014;
+  --color-npp-red-hover: #c40011;
+  --color-ink: #0f172b;
+  --color-navy: #0b1220;
+  --color-gh-red: #ce1126;
+  --color-gh-gold: #fcd116;
+  --color-gh-green: #006b3f;
+  --color-ok: #0b7a3e;
+  --color-ok-soft: #e8f5ec;
+  --color-warn: #8a5a00;
+  --color-warn-soft: #fff6db;
+  --color-wa: #128c4a;
+  --color-wa-hover: #0e7a40;
 }
 
-:root {
-  /* NPP brand palette (sourced from newpatrioticparty.org) */
-  --brand-blue: #193cb8;   /* primary — buttons, links, active state */
-  --brand-red: #e7000b;    /* party accent / alerts / NO RECORD FOUND */
-  --npp-navy: #0f172b;     /* headings / ink */
-  --success: #15803d;      /* VERIFIED GENUINE */
-  --success-foreground: #ffffff;
-
-  --background: #ffffff;
-  --foreground: #0f172b;
-  --card: #ffffff;
-  --card-foreground: #0f172b;
-  --popover: #ffffff;
-  --popover-foreground: #0f172b;
-  --primary: #193cb8;
-  --primary-foreground: #ffffff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: #0f172b;
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: #62748e;
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: #193cb8;
-  --destructive: #e7000b;
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: #193cb8;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
-.dark {
-  /* dark-tuned brand (brighter for contrast on dark bg) */
-  --brand-blue: #6d8bff;
-  --brand-red: #ff4d57;
-  --npp-navy: #cbd5e1;
-  --success: #22c55e;
-  --success-foreground: #04120a;
-
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: #6d8bff;
-  --primary-foreground: #08122e;
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: #6d8bff;
-  --destructive: #ff4d57;
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: #6d8bff;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: #fff;
+  -webkit-font-smoothing: antialiased;
 }
 
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-  html {
-    @apply font-sans;
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-npp-blue);
+  outline-offset: 2px;
+}
+
+.bg-grid {
+  background-color: #fff;
+  background-image:
+    linear-gradient(to right, rgb(25 60 184 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(25 60 184 / 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

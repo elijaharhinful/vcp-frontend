@@ -1,292 +1,182 @@
-"use client";
-
+import { ArrowLeft, Ban, Check, Clock } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  Loader2,
-  Send,
-  Download,
-  Copy,
-  Check,
-  ExternalLink,
-} from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { notFound } from "next/navigation";
+import { Brush, btn } from "@/components/brand";
+import { CopyButton } from "@/components/client-bits";
 import { StatusBadge } from "@/components/status-badge";
-import {
-  commsControllerGet,
-  commsControllerSubmit,
-  commsControllerApprove,
-  commsControllerPublish,
-  commsControllerRevoke,
-} from "@/lib/api/generated/communications/communications";
-import {
-  CommunicationDtoStatus,
-  CommunicationDtoFormat,
-} from "@/lib/api/generated/model";
-import type { RenderedAssetDto } from "@/lib/api/generated/model";
-import { API_ORIGIN, VERIFY_ORIGIN } from "@/lib/config";
-import { shareBody, whatsappShareUrl } from "@/lib/whatsapp";
+import { AUDIT_LABEL, FORMAT_LABEL, LEVEL_LABEL } from "@/lib/enums";
+import { formatDateTime, shareBody, verifyLine } from "@/lib/share";
+import { verifyHost } from "@/lib/site";
+import { ActionError, requireActor } from "@/server/actor";
+import { getCommunicationDetail } from "@/server/comms";
+import { ComposeForm } from "../compose-form";
+import { ApproveButton, PublishButton, PublishedActions, RevokeButton } from "./detail-actions";
 
-function errMsg(e: unknown): string {
+export const metadata: Metadata = { title: "Communication" };
+
+export default async function CommunicationPage({ params }: { params: Promise<{ id: string }> }) {
+  const actor = await requireActor();
+  const { id } = await params;
+  let detail: Awaited<ReturnType<typeof getCommunicationDetail>>;
+  try {
+    detail = await getCommunicationDetail(id, actor);
+  } catch (e) {
+    if (e instanceof ActionError) notFound();
+    throw e;
+  }
+  const { comm, org, authorName, assets, history } = detail;
+  const host = verifyHost();
+  const text = assets.find((a) => a.format === "TEXT")?.inlineContent ?? shareBody(comm.canonicalContent, comm.id, host);
+  const canApprove = comm.authorId !== actor.id && (actor.isAdmin || actor.commsRole === "HQ");
+  const isAuthorOrg = actor.isAdmin || comm.orgId === actor.orgId;
+
   return (
-    (e as { response?: { data?: { error?: { message?: string } } } }).response
-      ?.data?.error?.message ?? "Action failed."
+    <main className="mx-auto max-w-6xl px-5 pb-16 pt-6 md:px-8 md:pt-8">
+      <Link href="/communicator" className={`${btn.ghost} -ml-3`}>
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Communications
+      </Link>
+
+      {comm.status === "DRAFT" && isAuthorOrg ? (
+        <>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <StatusBadge status="DRAFT" />
+            <span className="font-mono text-sm text-slate-600">{comm.id}</span>
+          </div>
+          <h1 className="mt-3 text-3xl font-black uppercase leading-none tracking-tight sm:text-5xl">Edit draft</h1>
+          <ComposeForm
+            host={host}
+            org={org}
+            initial={{ id: comm.id, title: comm.title, format: comm.format, content: comm.canonicalContent }}
+          />
+        </>
+      ) : (
+        <div className="mt-3 grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
+          <div>
+            {comm.status === "PUBLISHED" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-1 text-xs font-semibold text-ok">
+                <Check className="h-3.5 w-3.5" aria-hidden="true" /> Published {formatDateTime(comm.publishedAt)}
+              </span>
+            ) : (
+              <StatusBadge status={comm.status} />
+            )}
+            <h1 className="mt-4 text-4xl font-black uppercase leading-[0.95] tracking-tight sm:text-5xl">
+              {comm.status === "PUBLISHED"
+                ? "Ready to share"
+                : comm.status === "PENDING_APPROVAL"
+                  ? "Waiting for approval"
+                  : comm.status === "APPROVED"
+                    ? "Approved"
+                    : "Revoked"}
+            </h1>
+            <Brush className="mt-2 w-40" />
+            <p className="mt-5 text-[15px] leading-relaxed text-slate-600">
+              {comm.status === "PUBLISHED" &&
+                "Anyone can now check this ID. Share the text exactly as shown, including the last line."}
+              {comm.status === "PENDING_APPROVAL" &&
+                (canApprove
+                  ? "Read it word for word. Approving lets the author publish it under the party's name."
+                  : "A second officer at HQ must approve it before it can be published.")}
+              {comm.status === "APPROVED" && "Approved and ready. Publishing locks the wording and issues the verify ID."}
+              {comm.status === "REVOKED" &&
+                "This message has been withdrawn. Its result page now tells everyone not to act on it."}
+            </p>
+
+            {(comm.status === "PUBLISHED" || comm.status === "REVOKED") && (
+              <div className="mt-6 rounded-lg border border-slate-200 bg-white px-4 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Verify ID</p>
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  <p className="font-mono text-3xl font-semibold tracking-[0.06em] text-ink">{comm.id}</p>
+                  <CopyButton text={comm.id} className={btn.small} label="Copy ID" />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6">
+              {comm.status === "PUBLISHED" && (
+                <PublishedActions
+                  id={comm.id}
+                  text={text}
+                  hasImage={assets.some((a) => a.format === "IMAGE")}
+                  hasPdf={assets.some((a) => a.format === "PDF")}
+                />
+              )}
+              {comm.status === "PENDING_APPROVAL" && canApprove && <ApproveButton id={comm.id} />}
+              {comm.status === "APPROVED" && isAuthorOrg && <PublishButton id={comm.id} />}
+            </div>
+
+            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+              <Fact label="Title" value={comm.title} wide />
+              <Fact label="Format" value={FORMAT_LABEL[comm.format]} />
+              <Fact label="Author" value={authorName} />
+              <Fact label="Issued by" value={`${org.name} (${LEVEL_LABEL[org.level]})`} wide />
+              <Fact label="Scope" value={org.jurisdictionLabel} wide />
+              <Fact label="Created" value={formatDateTime(comm.createdAt)} />
+              <Fact label="Published" value={formatDateTime(comm.publishedAt) || "Not yet"} />
+              {comm.contentHash && <Fact label="SHA-256 of wording" value={comm.contentHash} wide mono />}
+            </dl>
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">
+              {comm.status === "PUBLISHED" || comm.status === "REVOKED" ? "Final text" : "Wording"}
+            </p>
+            <div className="mt-3 rounded-xl bg-[#EFEAE2] p-4 sm:p-5">
+              <div
+                className={`ml-auto max-w-md whitespace-pre-wrap break-words rounded-lg rounded-tr-none bg-[#D9FDD3] px-3.5 py-3 text-[14px] leading-relaxed text-[#111B21] shadow-sm ${
+                  comm.status === "REVOKED" ? "opacity-70" : ""
+                }`}
+              >
+                {comm.canonicalContent}
+                {"\n\n"}
+                <span className="font-mono text-[13px] font-semibold">
+                  {comm.status === "PUBLISHED" || comm.status === "REVOKED"
+                    ? verifyLine(comm.id, host)
+                    : `Verify: ············ · ${host}`}
+                </span>
+              </div>
+            </div>
+            {comm.status === "PUBLISHED" && <RevokeButton id={comm.id} />}
+            {comm.status === "REVOKED" && (
+              <p className="mt-4 inline-flex items-center gap-2 text-sm text-slate-600">
+                <Ban className="h-4 w-4 text-npp-red" aria-hidden="true" /> Revoked. This cannot be undone.
+              </p>
+            )}
+
+            <section className="mt-10" aria-labelledby="history">
+              <h2 id="history" className="text-lg font-black uppercase tracking-tight">
+                History
+              </h2>
+              <ol className="mt-4 space-y-4 border-l border-slate-200 pl-5">
+                {history.map((h) => {
+                  const reason = typeof h.metadata?.reason === "string" ? h.metadata.reason : null;
+                  return (
+                    <li key={h.id} className="relative">
+                      <span className="absolute -left-[25px] top-1 flex h-2.5 w-2.5 rounded-full bg-npp-blue ring-4 ring-slate-50" aria-hidden="true" />
+                      <p className="text-[14px] text-ink">
+                        <span className="font-semibold">{AUDIT_LABEL[h.action]}</span> by {h.actorName ?? "System"}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1 text-[12px] text-slate-600">
+                        <Clock className="h-3 w-3" aria-hidden="true" /> {formatDateTime(h.timestamp)}
+                      </p>
+                      {reason && <p className="mt-1 text-[13px] text-slate-700">&ldquo;{reason}&rdquo;</p>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </div>
+        </div>
+      )}
+    </main>
   );
 }
 
-// Storage URLs come back as absolute API origins already; guard just in case.
-function assetUrl(url: string): string {
-  return url.startsWith("http") ? url : `${API_ORIGIN}${url}`;
-}
-
-export default function CommunicationDetail() {
-  const { id } = useParams<{ id: string }>();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [assets, setAssets] = useState<RenderedAssetDto[] | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const { data: comm, isLoading } = useQuery({
-    queryKey: ["communication", id],
-    queryFn: ({ signal }) => commsControllerGet(id, signal),
-  });
-
-  async function run(action: string, fn: () => Promise<unknown>) {
-    setBusy(action);
-    setError(null);
-    try {
-      const res = await fn();
-      if (action === "publish") {
-        const publishRes = res as { assets: RenderedAssetDto[] };
-        setAssets(publishRes.assets);
-      }
-      await qc.invalidateQueries({ queryKey: ["communication", id] });
-      await qc.invalidateQueries({ queryKey: ["communications"] });
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  if (isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading...</p>;
-  }
-  if (!comm) {
-    return <p className="text-sm text-brand-red">Not found.</p>;
-  }
-
-  const isPublished = comm.status === CommunicationDtoStatus.PUBLISHED;
-  const body = shareBody(comm.canonicalContent, comm.id);
-  const waUrl = whatsappShareUrl(body);
-
-  async function copyBody() {
-    await navigator.clipboard.writeText(body);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-
+function Fact({ label, value, wide, mono }: { label: string; value: string; wide?: boolean; mono?: boolean }) {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <Link
-        href="/communicator"
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" />
-        Back
-      </Link>
-
-      <Card>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <CardTitle>{comm.title || "Untitled message"}</CardTitle>
-            <StatusBadge status={comm.status} />
-          </div>
-          <p className="font-mono text-xs text-muted-foreground">{comm.id}</p>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/50 p-4 font-sans text-sm leading-relaxed">
-            {comm.canonicalContent}
-          </pre>
-
-          {error ? <p className="text-sm text-brand-red">{error}</p> : null}
-
-          {/* State-machine actions */}
-          <div className="flex flex-wrap gap-2">
-            {comm.status === CommunicationDtoStatus.DRAFT ? (
-              <>
-                <Button
-                  disabled={busy !== null}
-                  onClick={() =>
-                    run("publish", () => commsControllerPublish(comm.id))
-                  }
-                >
-                  {busy === "publish" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : null}
-                  Publish now
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy !== null}
-                  onClick={() =>
-                    run("submit", () => commsControllerSubmit(comm.id))
-                  }
-                >
-                  {busy === "submit" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : null}
-                  Submit for approval
-                </Button>
-              </>
-            ) : null}
-
-            {comm.status === CommunicationDtoStatus.PENDING_APPROVAL ? (
-              <Button
-                disabled={busy !== null}
-                onClick={() =>
-                  run("approve", () => commsControllerApprove(comm.id))
-                }
-              >
-                {busy === "approve" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : null}
-                Approve
-              </Button>
-            ) : null}
-
-            {comm.status === CommunicationDtoStatus.APPROVED ? (
-              <Button
-                disabled={busy !== null}
-                onClick={() =>
-                  run("publish", () => commsControllerPublish(comm.id))
-                }
-              >
-                {busy === "publish" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : null}
-                Publish now
-              </Button>
-            ) : null}
-
-            {isPublished ? (
-              <Button
-                variant="destructive"
-                disabled={busy !== null}
-                onClick={() =>
-                  run("revoke", () => commsControllerRevoke(comm.id))
-                }
-              >
-                {busy === "revoke" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : null}
-                Revoke
-              </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Share step (FR-11..FR-15) */}
-      {isPublished ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Share to WhatsApp</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/50 p-4 font-sans text-sm leading-relaxed">
-              {body}
-            </pre>
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                render={
-                  <a href={waUrl} target="_blank" rel="noopener noreferrer">
-                    Share to WhatsApp
-                  </a>
-                }
-              >
-                <Send className="size-4" />
-                Share to WhatsApp
-              </Button>
-              <Button variant="outline" onClick={copyBody}>
-                {copied ? (
-                  <Check className="size-4" />
-                ) : (
-                  <Copy className="size-4" />
-                )}
-                Copy message
-              </Button>
-              <Button
-                variant="ghost"
-                render={
-                  <a
-                    href={`${VERIFY_ORIGIN}/verify/${comm.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Preview verify page
-                  </a>
-                }
-              >
-                <ExternalLink className="size-4" />
-                Preview verify page
-              </Button>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              This opens your own WhatsApp with the message pre-filled. Pick the
-              group or broadcast list and send. The verification line is already
-              included.
-            </p>
-
-            {/* Image / PDF assets from the publish call */}
-            {assets && assets.some((a) => a.storageUrl) ? (
-              <div className="flex flex-col gap-2 border-t border-border pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Attach manually in WhatsApp
-                </p>
-                {assets
-                  .filter((a) => a.storageUrl)
-                  .map((a) => (
-                    <Button
-                      key={a.id}
-                      variant="outline"
-                      className="self-start"
-                      render={
-                        <a
-                          href={assetUrl(a.storageUrl!)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download
-                        >
-                          Download{" "}
-                          {a.format === CommunicationDtoFormat.PDF
-                            ? "PDF"
-                            : "image"}
-                        </a>
-                      }
-                    >
-                      <Download className="size-4" />
-                      Download{" "}
-                      {a.format === CommunicationDtoFormat.PDF ? "PDF" : "image"}
-                    </Button>
-                  ))}
-                <p className="text-xs text-muted-foreground">
-                  Deep links cannot attach files. Download, then attach it in
-                  WhatsApp alongside the pre-filled caption.
-                </p>
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-      ) : null}
+    <div className={wide ? "col-span-2" : undefined}>
+      <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">{label}</dt>
+      <dd className={`mt-0.5 break-words text-ink ${mono ? "font-mono text-[12px]" : ""}`}>{value}</dd>
     </div>
   );
 }

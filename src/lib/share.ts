@@ -1,0 +1,33 @@
+// Client-safe helpers for the click-to-share flow. The app never sends
+// anything itself: it opens the officer's own WhatsApp with the text filled in.
+
+export function verifyLine(id: string, host: string): string {
+  return `Verify: ${id} · ${host}`;
+}
+
+export function shareBody(canonicalContent: string, id: string, host: string): string {
+  return `${canonicalContent}\n\n${verifyLine(id, host)}`;
+}
+
+export function whatsappUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function formatDateTime(iso: string | Date | null | undefined): string {
+  if (!iso) return "";
+  const d = typeof iso === "string" ? new Date(iso) : iso;
+  return d.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Africa/Accra",
+  });
+}
+
+export function formatDate(iso: string | Date | null | undefined): string {
+  if (!iso) return "";
+  const d = typeof iso === "string" ? new Date(iso) : iso;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Accra" });
+}
