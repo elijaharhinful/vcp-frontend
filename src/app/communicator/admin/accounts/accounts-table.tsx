@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Download, KeyRound, Loader2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, ShieldOff, X } from "lucide-react";
+import { Ban, Building2, Download, KeyRound, Loader2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, ShieldOff, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { btn, inputCls } from "@/components/brand";
@@ -12,7 +12,14 @@ import { useTableUrl } from "@/components/data-table/use-table-url";
 import { LEVEL_LABEL, type OrgLevel } from "@/lib/enums";
 import { formatDateTime, formatShortDate as formatDate } from "@/lib/share";
 import type { listAccounts } from "@/server/accounts";
-import { createAccountAction, restoreAccountAction, revokeAccountAction, setAccountPasswordAction } from "../../actions";
+import {
+  createAccountAction,
+  removeMembershipAction,
+  restoreAccountAction,
+  revokeAccountAction,
+  setAccountPasswordAction,
+  setMembershipAction,
+} from "../../actions";
 
 type Data = Awaited<ReturnType<typeof listAccounts>>;
 type Row = Data["rows"][number];
@@ -20,7 +27,7 @@ type Org = { value: string; label: string; level: OrgLevel };
 
 const ROLE_LABEL: Record<string, string> = { ...LEVEL_LABEL, HQ: "HQ officer" };
 
-export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[]; selfId: string }) {
+export function AccountsTable({ data, orgs, selfId, isAdmin }: { data: Data; orgs: Org[]; selfId: string; isAdmin: boolean }) {
   const url = useTableUrl();
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -46,7 +53,28 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
       ),
     },
     { id: "phone", header: "Phone", cell: (r) => <span className="whitespace-nowrap font-mono text-[13px]">{r.phone ?? ""}</span> },
-    { id: "org", header: "Organisation", className: "min-w-[200px]", cell: (r) => r.orgName ?? <span className="text-slate-400">None</span> },
+    {
+      id: "org",
+      header: "Offices",
+      className: "min-w-[220px]",
+      cell: (r) =>
+        r.offices.length ? (
+          <ul className="space-y-0.5 leading-tight">
+            {r.offices.map((o) => (
+              <li key={o.orgId}>
+                <span className={r.offices.length > 1 && o.orgId === r.activeOrgId ? "font-semibold text-ink" : undefined}>{o.name}</span>
+                {o.isManager && (
+                  <span className="ml-1.5 rounded bg-npp-blue/10 px-1.5 py-0.5 align-middle text-[11px] font-bold uppercase tracking-[0.08em] text-npp-blue">
+                    Manager
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="text-slate-400">None</span>
+        ),
+    },
     { id: "role", header: "Role", cell: (r) => <span className="whitespace-nowrap">{ROLE_LABEL[r.commsRole ?? ""] ?? "None"}</span> },
     {
       id: "2fa",
@@ -84,7 +112,12 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
       hideable: false,
       headClassName: "sr-only",
       className: "w-12 text-right",
-      cell: (r) => (r.id === selfId ? null : r.banned ? <RestoreMenu row={r} /> : <RevokeMenu row={r} />),
+      cell: (r) =>
+        !r.manageable ? null : r.banned ? (
+          <RestoreMenu row={r} />
+        ) : (
+          <RevokeMenu row={r} self={r.id === selfId} orgs={orgs} />
+        ),
     },
   ];
   const prefs = useTablePrefs("accounts", columns);
@@ -98,7 +131,7 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
           {creating ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {creating ? "Close" : "New account"}
         </button>
       </div>
-      {creating && <CreateAccount orgs={orgs} onDone={() => setCreating(false)} />}
+      {creating && <CreateAccount orgs={orgs} isAdmin={isAdmin} onDone={() => setCreating(false)} />}
 
       <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-3 lg:flex-row lg:items-center lg:justify-between">
@@ -129,12 +162,12 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
               onClick={() =>
                 downloadCsv(
                   "accounts.csv",
-                  ["Name", "Phone", "Email", "Organisation", "Role", "Admin", "Authenticator", "Status", "Created"],
+                  ["Name", "Phone", "Email", "Offices", "Role", "Admin", "Authenticator", "Status", "Created"],
                   (sel.length ? sel : data.rows).map((r) => [
                     r.name,
                     r.phone,
                     r.email,
-                    r.orgName,
+                    r.offices.map((o) => (o.isManager ? `${o.name} (manager)` : o.name)).join("; "),
                     ROLE_LABEL[r.commsRole ?? ""] ?? "",
                     r.role === "admin" ? "Yes" : "No",
                     r.twoFactorEnabled ? "On" : "Off",
@@ -167,8 +200,8 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
   );
 }
 
-function RevokeMenu({ row }: { row: Row }) {
-  const [open, setOpen] = useState<"revoke" | "password" | null>(null);
+function RevokeMenu({ row, self, orgs }: { row: Row; self: boolean; orgs: Org[] }) {
+  const [open, setOpen] = useState<"revoke" | "password" | "offices" | null>(null);
   return (
     <>
       <Popover
@@ -179,6 +212,19 @@ function RevokeMenu({ row }: { row: Row }) {
       >
         {(close) => (
           <>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-ink hover:bg-slate-100"
+              onClick={() => {
+                close();
+                setOpen("offices");
+              }}
+            >
+              <Building2 className="h-4 w-4" aria-hidden="true" /> Offices and manager
+            </button>
+            {!self && (
+            <>
             <button
               type="button"
               role="menuitem"
@@ -201,9 +247,12 @@ function RevokeMenu({ row }: { row: Row }) {
             >
               <Ban className="h-4 w-4" aria-hidden="true" /> Revoke account
             </button>
+            </>
+            )}
           </>
         )}
       </Popover>
+      {open === "offices" && <OfficesDialog row={row} orgs={orgs} onClose={() => setOpen(null)} />}
       {open === "revoke" && <RevokeDialog row={row} onClose={() => setOpen(null)} />}
       {open === "password" && <PasswordDialog row={row} onClose={() => setOpen(null)} />}
     </>
@@ -489,7 +538,7 @@ function RestoreDialog({ row, onClose }: { row: Row; onClose: () => void }) {
   );
 }
 
-function CreateAccount({ orgs, onDone }: { orgs: Org[]; onDone: () => void }) {
+function CreateAccount({ orgs, isAdmin, onDone }: { orgs: Org[]; isAdmin: boolean; onDone: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -512,6 +561,7 @@ function CreateAccount({ orgs, onDone }: { orgs: Org[]; onDone: () => void }) {
             orgId,
             commsRole: level,
             isAdmin: f.get("isAdmin") === "on",
+            isManager: f.get("isManager") === "on",
           });
           if (!res.ok) return setError(res.error);
           router.refresh();
@@ -540,9 +590,17 @@ function CreateAccount({ orgs, onDone }: { orgs: Org[]; onDone: () => void }) {
       <Labeled label="Temporary password" id="acc-pw">
         <PasswordInput id="acc-pw" name="password" required minLength={10} autoComplete="new-password" className={inputCls} />
       </Labeled>
-      <label className="flex items-center gap-2 self-end pb-3 text-sm text-ink">
-        <input type="checkbox" name="isAdmin" className="h-4 w-4 accent-npp-blue" /> Admin (can manage accounts)
-      </label>
+      <div className="flex flex-col justify-end gap-2 pb-1 text-sm text-ink">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="isManager" className="h-4 w-4 accent-npp-blue" /> Office manager (adds officers and
+          sub-offices in this branch)
+        </label>
+        {isAdmin && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="isAdmin" className="h-4 w-4 accent-npp-blue" /> Platform admin (runs everything)
+          </label>
+        )}
+      </div>
       <div className="sm:col-span-2 lg:col-span-3">
         <p className="text-sm text-slate-600">
           Role follows the organisation: <span className="font-semibold text-ink">{ROLE_LABEL[level]}</span>.
@@ -568,5 +626,131 @@ function Labeled({ label, id, children }: { label: string; id: string; children:
       </label>
       <div className="mt-1.5">{children}</div>
     </div>
+  );
+}
+
+function OfficesDialog({ row, orgs, onClose }: { row: Row; orgs: Org[]; onClose: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const choices = orgs.filter((o) => !row.offices.some((m) => m.orgId === o.value));
+  const [addPick, setAddId] = useState(choices[0]?.value ?? "");
+  // After an add, the picked office leaves the list: fall back to the first left.
+  const addId = choices.some((o) => o.value === addPick) ? addPick : (choices[0]?.value ?? "");
+  const [addManager, setAddManager] = useState(false);
+  const titleId = `offices-title-${row.id}`;
+  const canTouch = (orgId: string) => orgs.some((o) => o.value === orgId);
+  const act = (fn: () => Promise<{ ok: boolean; error?: string }>) => {
+    setError(null);
+    start(async () => {
+      const res = await fn();
+      if (!res.ok) return setError(res.error ?? "Could not save that.");
+      router.refresh();
+    });
+  };
+
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !pending) e.currentTarget.close();
+      }}
+      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-left text-ink shadow-xl backdrop:bg-ink/50"
+    >
+      <div className="p-6">
+        <h2 id={titleId} className="text-xl font-black uppercase tracking-tight">
+          Offices for {row.name}
+        </h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+          They can publish for any office here by switching to it from their avatar menu, and approve for all of them. A
+          manager adds officers and sub-offices in that office&apos;s branch.
+        </p>
+        <ul className="mt-4 divide-y divide-slate-100 rounded-md border border-slate-200">
+          {row.offices.map((o) => (
+            <li key={o.orgId} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium text-ink">{o.name}</span>
+                {o.orgId === row.activeOrgId && <span className="ml-2 text-xs text-slate-500">acting as now</span>}
+              </span>
+              <label className="flex items-center gap-1.5 text-[13px]">
+                <input
+                  type="checkbox"
+                  checked={o.isManager}
+                  disabled={pending || !canTouch(o.orgId)}
+                  onChange={(e) =>
+                    act(() => setMembershipAction({ accountId: row.id, orgId: o.orgId, isManager: e.target.checked }))
+                  }
+                  className="h-4 w-4 accent-npp-blue"
+                />
+                Manager
+              </label>
+              <button
+                type="button"
+                disabled={pending || row.offices.length < 2 || !canTouch(o.orgId)}
+                onClick={() => act(() => removeMembershipAction(row.id, o.orgId))}
+                aria-label={`Remove ${o.name}`}
+                title={row.offices.length < 2 ? "Their only office: revoke the account instead" : "Remove from this office"}
+                className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-npp-red disabled:opacity-40 disabled:hover:bg-transparent"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {choices.length > 0 && (
+          <div className="mt-5">
+            <label htmlFor={`add-office-${row.id}`} className="text-sm font-medium text-ink">
+              Add to another office
+            </label>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3">
+              <select
+                id={`add-office-${row.id}`}
+                value={addId}
+                onChange={(e) => setAddId(e.target.value)}
+                className={`${inputCls} min-w-0 flex-1`}
+              >
+                {choices.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label} ({LEVEL_LABEL[o.level]})
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={addManager}
+                  onChange={(e) => setAddManager(e.target.checked)}
+                  className="h-4 w-4 accent-npp-blue"
+                />
+                Manager
+              </label>
+              <button
+                type="button"
+                disabled={pending || !addId}
+                onClick={() => act(() => setMembershipAction({ accountId: row.id, orgId: addId, isManager: addManager }))}
+                className={btn.primary}
+              >
+                {pending && <Loader2 className="h-4 w-4 animate-spin" />} Add
+              </button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="mt-4 text-sm font-medium text-npp-red">
+            {error}
+          </p>
+        )}
+        <div className="mt-6 flex justify-end">
+          <button type="button" onClick={(e) => e.currentTarget.closest("dialog")?.close()} className={btn.outline}>
+            Done
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }

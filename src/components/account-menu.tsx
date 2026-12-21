@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import { Check, ChevronDown, Loader2, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { switchOfficeAction } from "@/app/communicator/actions";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -26,11 +27,16 @@ export function AccountMenu({
   subtitle,
   isAdmin = false,
   links,
+  offices = [],
+  activeOrgId = null,
 }: {
   name: string;
   subtitle?: string;
   isAdmin?: boolean;
   links: MenuLink[];
+  /** Offices this person belongs to; with two or more they can switch. */
+  offices?: { id: string; name: string }[];
+  activeOrgId?: string | null;
 }) {
   const router = useRouter();
   const path = usePathname();
@@ -40,13 +46,27 @@ export function AccountMenu({
   const open = openAt === path;
   const setOpen = (next: boolean) => setOpenAt(next ? path : null);
   const [busy, setBusy] = useState(false);
+  const [switching, setSwitching] = useState<string | null>(null);
+
+  async function switchTo(id: string) {
+    if (id === activeOrgId) return setOpen(false);
+    setSwitching(id);
+    const res = await switchOfficeAction(id);
+    setSwitching(null);
+    setOpen(false);
+    if (res.ok) {
+      // Messages of the old office may be out of reach now: start from the list.
+      router.push("/communicator");
+      router.refresh();
+    }
+  }
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    menu.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
     const onPointer = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpenAt(null);
     };
@@ -57,7 +77,7 @@ export function AccountMenu({
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const items = Array.from(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []);
+      const items = Array.from(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? []);
       if (items.length === 0) return;
       e.preventDefault();
       const at = items.indexOf(document.activeElement as HTMLElement);
@@ -127,6 +147,31 @@ export function AccountMenu({
             </p>
             {subtitle && <p className="mt-0.5 text-xs leading-snug text-slate-600">{subtitle}</p>}
           </div>
+          {offices.length > 1 && (
+            <div className="border-t border-slate-200 py-1.5" role="group" aria-label="Act as office">
+              <p className="px-3 pb-1 pt-1 text-xs font-semibold text-slate-500">Act as</p>
+              {offices.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={o.id === activeOrgId}
+                  disabled={switching !== null}
+                  onClick={() => switchTo(o.id)}
+                  className={cn(itemCls, "items-start font-normal")}
+                >
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+                    {switching === o.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      o.id === activeOrgId && <Check className="h-4 w-4 text-npp-blue" />
+                    )}
+                  </span>
+                  <span className={cn("leading-snug", o.id === activeOrgId && "font-semibold")}>{o.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="border-t border-slate-200 pt-1.5">
             {links.map((l) => (
               <Link key={l.href} href={l.href} role="menuitem" className={itemCls} onClick={() => setOpen(false)}>

@@ -276,6 +276,9 @@ async function main() {
     orgId: adminRow.orgId ?? null,
     commsRole: "HQ",
     twoFactorEnabled: Boolean(adminRow.twoFactorEnabled),
+    memberOrgIds: adminRow.orgId ? [adminRow.orgId] : [],
+    hqMember: true,
+    managerOrgIds: [],
   };
 
   // Organisations: the two from db:seed plus three demo offices.
@@ -324,7 +327,17 @@ async function main() {
     });
     const created = new Date(now - (49 - Object.keys(actors).length) * DAY);
     await db.update(user).set({ createdAt: created, updatedAt: created }).where(eq(user.id, id));
-    actors[key] = { id, name: o.name, isAdmin: false, orgId: ORG[o.org].id, commsRole: o.role, twoFactorEnabled: false };
+    actors[key] = {
+      id,
+      name: o.name,
+      isAdmin: false,
+      orgId: ORG[o.org].id,
+      commsRole: o.role,
+      twoFactorEnabled: false,
+      memberOrgIds: [ORG[o.org].id],
+      hqMember: o.role === "HQ",
+      managerOrgIds: [],
+    };
   }
   // Date the "account created" audit entries to match.
   for (const a of Object.values(actors)) {

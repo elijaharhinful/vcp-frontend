@@ -25,6 +25,7 @@ const TONE: Record<AuditAction, string> = {
   PASSWORD_RESET: "bg-warn-soft text-ink",
   ORG_CREATED: "bg-slate-100 text-ink",
   ORG_UPDATED: "bg-slate-100 text-ink",
+  MEMBERSHIP_CHANGED: "bg-slate-100 text-ink",
 };
 
 function details(m: Record<string, unknown> | null): string {
