@@ -66,6 +66,14 @@ public, no-login verification portal and the signed-in communicator/admin app. R
   lists, `> ` quotes), parsed by `src/lib/wa-format.ts`. The signature covers the raw text.
 - Org levels: HQ, region, constituency, electoral area, polling station, wing. An officer's
   `commsRole` follows their office's level; admins can edit an office after creating it.
+- Memberships (`org_memberships`): a person can belong to several offices. `user.org_id` is the
+  office they act as now (switched from the avatar menu); edits, publishing and their dashboard
+  follow it. Approval rights follow every office they belong to.
+- Office managers (`is_manager` on a membership) run their branch: create accounts and
+  sub-offices below their office, reset passwords, revoke/restore, set offices. They cannot edit
+  their own office, create HQ offices or admins, or touch anyone who also belongs outside their
+  branch. Ban/password changes go through Better Auth's internal adapter (`auth.$context`)
+  because the admin plugin endpoints only accept an admin caller.
 - The internal title is for communicators only. Public pages, flyers and PDFs show the wording.
 - Distribution is click-to-share only (`https://wa.me/?text=...`). No WhatsApp Business API.
 - The verify line and QR origin come from `NEXT_PUBLIC_SITE_URL` (`src/lib/site.ts`): a custom

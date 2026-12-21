@@ -53,6 +53,16 @@ export function subOrgIds(orgId: string): SQL {
   return sql`(with recursive sub(id) as (select id from organizations where parent_id = ${orgId} union select o.id from organizations o join sub on o.parent_id = sub.id) select id from sub)`;
 }
 
+/** `ids` and every office below them, as a subquery. */
+export function branchOf(ids: string[]): SQL {
+  if (!ids.length) return sql`(select null::text where false)`;
+  const list = sql.join(
+    ids.map((i) => sql`${i}`),
+    sql`, `,
+  );
+  return sql`(with recursive sub(id) as (select id from organizations where id in (${list}) union select o.id from organizations o join sub on o.parent_id = sub.id) select id from sub)`;
+}
+
 /** Offices above `orgId`, at any depth, as a subquery. */
 export function superOrgIds(orgId: string): SQL {
   return sql`(with recursive up(id, parent_id) as (select id, parent_id from organizations where id = ${orgId} union select o.id, o.parent_id from organizations o join up on o.id = up.parent_id) select id from up where id <> ${orgId})`;
@@ -60,9 +70,9 @@ export function superOrgIds(orgId: string): SQL {
 
 /** May this officer look at (and approve) messages of this office? */
 async function oversees(actor: Actor, orgId: string): Promise<boolean> {
-  if (actor.isAdmin || actor.commsRole === "HQ" || actor.orgId === orgId) return true;
-  if (!actor.orgId) return false;
-  const rows = await db.execute<{ ok: number }>(sql`select 1 as ok where ${orgId} in ${subOrgIds(actor.orgId)}`);
+  if (actor.isAdmin || actor.hqMember || actor.orgId === orgId || actor.memberOrgIds.includes(orgId)) return true;
+  if (!actor.memberOrgIds.length) return false;
+  const rows = await db.execute<{ ok: number }>(sql`select 1 as ok where ${orgId} in ${branchOf(actor.memberOrgIds)}`);
   return rows.rows.length > 0;
 }
 
@@ -74,7 +84,7 @@ function scopeWhere(actor: Actor): SQL | undefined {
   const approvable = and(
     eq(communications.status, "PENDING_APPROVAL"),
     ne(communications.authorId, actor.id),
-    actor.commsRole === "HQ" ? undefined : sql`${communications.orgId} in ${subOrgIds(actor.orgId)}`,
+    actor.hqMember ? undefined : sql`${communications.orgId} in ${branchOf(actor.memberOrgIds)}`,
   );
   return or(eq(communications.orgId, actor.orgId), approvable);
 }
@@ -285,6 +295,8 @@ export async function listApprovers(comm: Pick<Communication, "orgId" | "authorI
           eq(user.orgId, comm.orgId),
           eq(user.commsRole, "HQ"),
           sql`${user.orgId} in ${superOrgIds(comm.orgId)}`,
+          // Any office they belong to counts, not just the one they act as now.
+          sql`exists (select 1 from org_memberships m join organizations mo on mo.id = m.org_id where m.user_id = ${user.id} and (mo.level = 'HQ' or m.org_id = ${comm.orgId} or m.org_id in ${superOrgIds(comm.orgId)}))`,
         ),
         ne(user.id, comm.authorId),
         or(isNull(user.banned), eq(user.banned, false)),

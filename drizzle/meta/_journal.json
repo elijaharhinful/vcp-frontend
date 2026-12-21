@@ -36,6 +36,13 @@
       "when": 1797849091291,
       "tag": "0004_abnormal_deathbird",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797850483218,
+      "tag": "0005_blue_garia",
+      "breakpoints": true
     }
   ]
 }

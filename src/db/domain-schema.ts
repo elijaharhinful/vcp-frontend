@@ -172,3 +172,21 @@ export const approvalRequests = pgTable(
   },
   (t) => [primaryKey({ columns: [t.communicationId, t.userId] })],
 );
+
+// Offices a person belongs to. user.org_id is the office they are acting as
+// right now (switched from the avatar menu) and is always one of these.
+// A manager runs accounts and sub-offices inside their office's branch.
+export const orgMemberships = pgTable(
+  "org_memberships",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    isManager: boolean("is_manager").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.orgId] })],
+);

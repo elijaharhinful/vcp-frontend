@@ -14,7 +14,7 @@ import { createOrganizationAction, updateOrganizationAction } from "../../action
 
 type Row = Awaited<ReturnType<typeof listOrganizationsWithCounts>>[number];
 
-export function OrgsTable({ orgs }: { orgs: Row[] }) {
+export function OrgsTable({ orgs, isAdmin }: { orgs: Row[]; isAdmin: boolean }) {
   const [q, setQ] = useState("");
   const [level, setLevel] = useState<OrgLevel | "ALL">("ALL");
   // null: closed; "new": the create form; a row: editing that office.
@@ -58,7 +58,8 @@ export function OrgsTable({ orgs }: { orgs: Row[] }) {
       hideable: false,
       headClassName: "sr-only",
       className: "w-px text-right",
-      cell: (o) => (
+      cell: (o) =>
+        o.editable && (
         <button
           type="button"
           onClick={() => {
@@ -70,7 +71,7 @@ export function OrgsTable({ orgs }: { orgs: Row[] }) {
         >
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
         </button>
-      ),
+        ),
     },
   ];
   const prefs = useTablePrefs("orgs", columns);
@@ -86,6 +87,7 @@ export function OrgsTable({ orgs }: { orgs: Row[] }) {
         <OrgForm
           key={panel === "new" ? "new" : panel.id}
           orgs={orgs}
+          isAdmin={isAdmin}
           editing={panel === "new" ? null : panel}
           onDone={() => setPanel(null)}
         />
@@ -140,11 +142,24 @@ export function OrgsTable({ orgs }: { orgs: Row[] }) {
   );
 }
 
-function OrgForm({ orgs, editing, onDone }: { orgs: Row[]; editing: Row | null; onDone: () => void }) {
+function OrgForm({ orgs, isAdmin, editing, onDone }: { orgs: Row[]; isAdmin: boolean; editing: Row | null; onDone: () => void }) {
+  // Managers add offices below their own, never a new national HQ.
+  // and only levels that have somewhere to sit inside their branch.
+  const levels = isAdmin
+    ? ORG_LEVELS
+    : ORG_LEVELS.filter(
+        (l) => l === editing?.level || (l !== "HQ" && orgs.some((o) => o.id !== editing?.id && canBeParent(o.level, l))),
+      );
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [level, setLevel] = useState<OrgLevel>(editing?.level ?? "CONSTITUENCY");
+  const [level, setLevel] = useState<OrgLevel>(
+    () =>
+      editing?.level ??
+      (levels.includes("CONSTITUENCY") && orgs.some((o) => canBeParent(o.level, "CONSTITUENCY"))
+        ? "CONSTITUENCY"
+        : (levels.find((l) => l !== "WING" && orgs.some((o) => canBeParent(o.level, l))) ?? "WING")),
+  );
   const [parentPick, setParentPick] = useState<string>(editing?.parentId ?? "");
   const options = orgs.filter((o) => o.id !== editing?.id && canBeParent(o.level, level));
   // Keep the pick if it still fits the chosen level, else fall back to the first fit.
@@ -197,7 +212,7 @@ function OrgForm({ orgs, editing, onDone }: { orgs: Row[]; editing: Row | null; 
         <div>
           <label htmlFor="org-level" className="text-sm font-medium text-ink">Level</label>
           <select id="org-level" value={level} onChange={(e) => setLevel(e.target.value as OrgLevel)} className={`${inputCls} mt-1.5`}>
-            {ORG_LEVELS.map((l) => (
+            {levels.map((l) => (
               <option key={l} value={l}>{LEVEL_LABEL[l]}</option>
             ))}
           </select>

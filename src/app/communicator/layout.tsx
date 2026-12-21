@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { SiteHeader } from "@/components/brand";
-import { getOrganization } from "@/server/accounts";
+import { getOrganization, listMyOffices } from "@/server/accounts";
 import { requireActor } from "@/server/actor";
 import { AccountMenu } from "@/components/account-menu";
 import { NotificationBell } from "@/components/notification-bell";
@@ -12,16 +12,20 @@ export const metadata: Metadata = { title: "Communicator", robots: { index: fals
 
 export default async function CommunicatorLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireActor();
-  const org = await getOrganization(actor.orgId);
+  const [org, offices] = await Promise.all([
+    getOrganization(actor.orgId),
+    actor.memberOrgIds.length > 1 ? listMyOffices(actor) : Promise.resolve([]),
+  ]);
+  const runsOffices = actor.isAdmin || actor.managerOrgIds.length > 0;
   const tabs = [
     { href: "/communicator", label: "Communications" },
-    ...(actor.isAdmin
+    ...(runsOffices
       ? [
           { href: "/communicator/admin/accounts", label: "Accounts" },
           { href: "/communicator/admin/organizations", label: "Organisations" },
-          { href: "/communicator/admin/audit", label: "Audit log" },
         ]
       : []),
+    ...(actor.isAdmin ? [{ href: "/communicator/admin/audit", label: "Audit log" }] : []),
     { href: "/communicator/profile", label: "Profile" },
   ];
 
@@ -36,6 +40,8 @@ export default async function CommunicatorLayout({ children }: { children: React
               name={actor.name}
               subtitle={org?.name ?? "No organisation"}
               isAdmin={actor.isAdmin}
+              offices={offices.map((o) => ({ id: o.id, name: o.name }))}
+              activeOrgId={actor.orgId}
               links={[
                 { href: "/communicator/profile", label: "Profile and password" },
                 { href: "/", label: "Verify a message" },

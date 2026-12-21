@@ -11,7 +11,10 @@ import {
   createOrganization,
   restoreAccount,
   revokeAccount,
+  removeMembership,
   setAccountPassword,
+  setMembership,
+  switchOffice,
   updateOrganization,
 } from "@/server/accounts";
 import { approve, createDraft, publish, requestApprovers, revoke, submitForApproval, updateDraft } from "@/server/comms";
@@ -105,6 +108,7 @@ const accountSchema = z.object({
   orgId: z.string().min(1, "Choose an organisation."),
   commsRole: z.enum(COMMS_ROLES),
   isAdmin: z.boolean().optional(),
+  isManager: z.boolean().optional(),
 });
 
 export async function createAccountAction(input: z.input<typeof accountSchema>) {
@@ -152,4 +156,25 @@ export async function updateOrganizationAction(id: string, input: z.input<typeof
     const org = await updateOrganization(actor, id, { ...p, parentId: p.parentId || null });
     return org.id;
   });
+}
+
+const membershipSchema = z.object({ accountId: z.string().min(1), orgId: z.string().min(1), isManager: z.boolean() });
+
+export async function setMembershipAction(input: z.input<typeof membershipSchema>) {
+  return run(async (actor) => {
+    const p = membershipSchema.parse(input);
+    await setMembership(actor, p.accountId, p.orgId, p.isManager);
+    return null;
+  });
+}
+
+export async function removeMembershipAction(accountId: string, orgId: string) {
+  return run(async (actor) => {
+    await removeMembership(actor, accountId, orgId);
+    return null;
+  });
+}
+
+export async function switchOfficeAction(orgId: string) {
+  return run((actor) => switchOffice(actor, orgId));
 }

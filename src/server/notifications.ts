@@ -1,10 +1,10 @@
 import { alias } from "drizzle-orm/pg-core";
-import { and, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { approvalRequests, auditLog, communications, notificationItemsRead, notificationReads } from "@/db/domain-schema";
 import type { Actor } from "./actor";
-import { subOrgIds } from "./comms";
+import { branchOf } from "./comms";
 
 export type NotificationTodo = {
   id: string;
@@ -31,12 +31,12 @@ const author = alias(user, "author");
 const actorUser = alias(user, "actor_user");
 
 // Mirrors the approval rules in comms.ts: admins and HQ officers anywhere,
-// other officers for their own office and the offices below it; never their own.
+// other officers for every office they belong to and the offices below; never their own.
 function approvableWhere(actor: Actor): SQL | undefined {
   const base = and(eq(communications.status, "PENDING_APPROVAL"), ne(communications.authorId, actor.id));
-  if (actor.isAdmin || actor.commsRole === "HQ") return base;
-  if (!actor.orgId) return undefined;
-  return and(base, or(eq(communications.orgId, actor.orgId), sql`${communications.orgId} in ${subOrgIds(actor.orgId)}`));
+  if (actor.isAdmin || actor.hqMember) return base;
+  if (!actor.memberOrgIds.length) return undefined;
+  return and(base, sql`${communications.orgId} in ${branchOf(actor.memberOrgIds)}`);
 }
 
 const askedMe = (actor: Actor) =>

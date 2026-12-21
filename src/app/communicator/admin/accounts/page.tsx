@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { Brush } from "@/components/brand";
 import { COMMS_ROLES } from "@/lib/auth";
 import { int, list, one, pick, type RawSearchParams } from "@/lib/table-params";
-import { listAccounts, listOrganizations } from "@/server/accounts";
-import { requireAdmin } from "@/server/actor";
+import { listAccounts, listBranchOrganizations } from "@/server/accounts";
+import { requireManager } from "@/server/actor";
 import { AccountsTable } from "./accounts-table";
 
 export const metadata: Metadata = { title: "Accounts" };
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
-  const actor = await requireAdmin();
+  const actor = await requireManager();
   const sp = await searchParams;
   const [data, orgs] = await Promise.all([
     listAccounts(actor, {
@@ -22,7 +22,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       page: int(sp, "page", 1),
       pageSize: int(sp, "size", 20),
     }),
-    listOrganizations(),
+    listBranchOrganizations(actor),
   ]);
   return (
     <main className="mx-auto max-w-7xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
@@ -31,10 +31,12 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-slate-600">
         Officers cannot sign up. Create each account here and give them the temporary password in person. Revoking an
         account signs it out everywhere and can also withdraw everything it published.
+        {!actor.isAdmin && " You see the officers of your branch; an admin handles anyone who also belongs to an office outside it."}
       </p>
       <AccountsTable
         data={data}
         selfId={actor.id}
+        isAdmin={actor.isAdmin}
         orgs={orgs.map((o) => ({ value: o.id, label: o.name, level: o.level }))}
       />
     </main>
