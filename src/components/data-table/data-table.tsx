@@ -105,7 +105,7 @@ export function DataTable<T>({
   const keys = rows.map(rowKey);
   const allOn = selection && keys.length > 0 && keys.every((k) => selection.selected.has(k));
   const someOn = selection && keys.some((k) => selection.selected.has(k));
-  const cellPad = dense ? "px-3 py-2" : "px-4 py-3.5";
+  const cellPad = dense ? "px-3 py-2" : "px-3 py-3.5";
 
   return (
     <div className="relative">
