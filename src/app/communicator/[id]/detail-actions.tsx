@@ -1,11 +1,18 @@
 "use client";
 
-import { Check, Copy, FileDown, ImageDown, Loader2, MessageCircle } from "lucide-react";
+import { Check, Copy, FileDown, ImageDown, Loader2, MessageCircle, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { btn, inputCls } from "@/components/brand";
 import { whatsappUrl } from "@/lib/share";
-import { approveAction, publishAction, requestApproversAction, revokeAction, type ActionResult } from "../actions";
+import {
+  approveAction,
+  deleteDraftAction,
+  publishAction,
+  requestApproversAction,
+  revokeAction,
+  type ActionResult,
+} from "../actions";
 
 function useAction() {
   const router = useRouter();
@@ -281,5 +288,34 @@ export function RevokeButton({ id }: { id: string }) {
         </button>
       </div>
     </form>
+  );
+}
+
+/** Never-published messages can go for good; published ones are revoked instead. */
+export function DeleteDraftButton({ id, label = "Delete draft" }: { id: string; label?: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="mt-6 border-t border-slate-200 pt-4">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (!confirm("Delete it for good? It was never published, so no one outside has seen it.")) return;
+          setError(null);
+          start(async () => {
+            const res = await deleteDraftAction(id);
+            if (!res.ok) return setError(res.error);
+            router.push("/communicator");
+            router.refresh();
+          });
+        }}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-npp-red underline-offset-4 hover:underline disabled:opacity-60"
+      >
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />} {label}
+      </button>
+      <ErrorLine error={error} />
+    </div>
   );
 }

@@ -26,6 +26,7 @@ const TONE: Record<AuditAction, string> = {
   ORG_CREATED: "bg-slate-100 text-ink",
   ORG_UPDATED: "bg-slate-100 text-ink",
   MEMBERSHIP_CHANGED: "bg-slate-100 text-ink",
+  DRAFT_DELETED: "bg-slate-100 text-ink",
 };
 
 function details(m: Record<string, unknown> | null): string {

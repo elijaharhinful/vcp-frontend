@@ -20,6 +20,7 @@ export const AUDIT_ACTIONS = [
   "ORG_CREATED",
   "ORG_UPDATED",
   "MEMBERSHIP_CHANGED",
+  "DRAFT_DELETED",
 ] as const;
 
 export type OrgLevel = (typeof ORG_LEVELS)[number];
@@ -74,6 +75,7 @@ export const AUDIT_LABEL: Record<AuditAction, string> = {
   ORG_CREATED: "Organisation created",
   ORG_UPDATED: "Organisation changed",
   MEMBERSHIP_CHANGED: "Offices or manager changed",
+  DRAFT_DELETED: "Draft deleted",
   ACCOUNT_DISABLED: "Account revoked",
   ACCOUNT_RESTORED: "Account restored",
   PASSWORD_RESET: "Password reset by admin",
