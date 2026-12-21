@@ -1,0 +1,250 @@
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
+import { db } from "@/db";
+import { user } from "@/db/auth-schema";
+import { auditLog, communications, organizations } from "@/db/domain-schema";
+import { auth, type CommsRole } from "@/lib/auth";
+import { ActionError, type Actor } from "./actor";
+import { logAudit } from "./audit";
+
+// ---- Organizations ---------------------------------------------------------
+
+export async function listOrganizations() {
+  return db.select().from(organizations).orderBy(asc(organizations.level), asc(organizations.name));
+}
+
+// Organisations with their officer and message counts, for the admin table.
+export async function listOrganizationsWithCounts() {
+  const [orgs, officers, comms] = await Promise.all([
+    listOrganizations(),
+    db.select({ orgId: user.orgId, n: count() }).from(user).groupBy(user.orgId),
+    db
+      .select({ orgId: communications.orgId, status: communications.status, n: count() })
+      .from(communications)
+      .groupBy(communications.orgId, communications.status),
+  ]);
+  const byId = new Map(orgs.map((o) => [o.id, o.name]));
+  return orgs.map((o) => ({
+    ...o,
+    parentName: o.parentId ? (byId.get(o.parentId) ?? null) : null,
+    officers: officers.find((x) => x.orgId === o.id)?.n ?? 0,
+    published: comms.filter((c) => c.orgId === o.id && c.status === "PUBLISHED").reduce((a, c) => a + c.n, 0),
+    total: comms.filter((c) => c.orgId === o.id).reduce((a, c) => a + c.n, 0),
+  }));
+}
+
+export async function createOrganization(
+  actor: Actor,
+  input: {
+    name: string;
+    level: "HQ" | "CONSTITUENCY" | "POLLING_STATION";
+    parentId: string | null;
+    jurisdictionLabel: string;
+    approvalRequired: boolean;
+  },
+) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  const [org] = await db.insert(organizations).values(input).returning();
+  return org;
+}
+
+// ---- Accounts --------------------------------------------------------------
+
+// Officers without an email still need one internally; this address is never
+// mailed and cannot collide with a real domain (.invalid is reserved).
+export function placeholderEmail(phone: string): string {
+  return `${phone.replace(/\D/g, "")}@officers.npp-verify.invalid`;
+}
+
+export async function createAccount(
+  actor: Actor | null,
+  input: {
+    name: string;
+    phone: string;
+    email?: string | null;
+    password: string;
+    orgId: string;
+    commsRole: CommsRole;
+    isAdmin?: boolean;
+  },
+  // Seeding runs without a request, so no session headers are passed.
+  reqHeaders?: Headers,
+) {
+  if (actor && !actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, input.orgId));
+  if (!org) throw new ActionError("Organization not found.", "NOT_FOUND");
+  const [taken] = await db.select({ id: user.id }).from(user).where(eq(user.phoneNumber, input.phone));
+  if (taken) throw new ActionError("An account with this phone number already exists.");
+
+  const created = await auth.api.createUser({
+    body: {
+      name: input.name,
+      email: input.email || placeholderEmail(input.phone),
+      password: input.password,
+      role: input.isAdmin ? "admin" : "user",
+    },
+    headers: reqHeaders,
+  });
+  // Privileged fields are set server-side only (they are input:false).
+  await db
+    .update(user)
+    .set({
+      phoneNumber: input.phone,
+      phoneNumberVerified: true,
+      orgId: input.orgId,
+      commsRole: input.commsRole,
+    })
+    .where(eq(user.id, created.user.id));
+  await logAudit({
+    action: "ACCOUNT_CREATED",
+    actorId: actor?.id ?? null,
+    metadata: { targetAccountId: created.user.id, orgId: input.orgId },
+  });
+  return created.user.id;
+}
+
+export interface AccountListParams {
+  q?: string;
+  orgId?: string;
+  status?: ("ACTIVE" | "REVOKED")[];
+  role?: string[];
+  sort?: "name" | "createdAt";
+  dir?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
+export async function listAccounts(actor: Actor, p: AccountListParams) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  const page = Math.max(1, p.page ?? 1);
+  const pageSize = Math.min(100, Math.max(5, p.pageSize ?? 20));
+  const filters: (SQL | undefined)[] = [];
+  if (p.q?.trim()) {
+    const term = `%${p.q.trim()}%`;
+    filters.push(or(ilike(user.name, term), ilike(user.phoneNumber, term), ilike(user.email, term)));
+  }
+  if (p.orgId) filters.push(eq(user.orgId, p.orgId));
+  if (p.status?.length === 1) filters.push(eq(user.banned, p.status[0] === "REVOKED"));
+  if (p.role?.length) filters.push(inArray(user.commsRole, p.role));
+  const where = and(...filters);
+  const sortCol = p.sort === "name" ? user.name : user.createdAt;
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: user.id,
+        name: user.name,
+        phone: user.phoneNumber,
+        email: user.email,
+        role: user.role,
+        commsRole: user.commsRole,
+        banned: user.banned,
+        twoFactorEnabled: user.twoFactorEnabled,
+        createdAt: user.createdAt,
+        orgName: organizations.name,
+      })
+      .from(user)
+      .leftJoin(organizations, eq(organizations.id, user.orgId))
+      .where(where)
+      .orderBy(p.dir === "asc" ? asc(sortCol) : desc(sortCol))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ total: count() }).from(user).where(where),
+  ]);
+  return {
+    rows: rows.map((r) => ({
+      ...r,
+      email: r.email?.endsWith(".invalid") ? null : r.email,
+    })),
+    total,
+    page,
+    pageSize,
+    pageCount: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+// FR-22: immediate revocation. Banning ends every session at once; the
+// account's published communications are flagged REVOKED so a compromised
+// officer's past output stops verifying.
+export async function revokeAccount(actor: Actor, accountId: string, reason: string) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  if (accountId === actor.id) throw new ActionError("You can't revoke your own account.");
+  await auth.api.banUser({
+    body: { userId: accountId, banReason: reason || "Revoked by admin" },
+    headers: await headers(),
+  });
+  const flagged = await db
+    .update(communications)
+    .set({ status: "REVOKED" })
+    .where(and(eq(communications.authorId, accountId), eq(communications.status, "PUBLISHED")))
+    .returning({ id: communications.id });
+  // One entry per withdrawn message, so its public result can say why.
+  await Promise.all(
+    flagged.map((c) =>
+      logAudit({
+        action: "REVOKED",
+        actorId: actor.id,
+        communicationId: c.id,
+        metadata: { reason: "The issuing officer's account was revoked.", cascade: true },
+      }),
+    ),
+  );
+  for (const c of flagged) revalidatePath(`/verify/${c.id}`);
+  await logAudit({
+    action: "ACCOUNT_DISABLED",
+    actorId: actor.id,
+    metadata: { targetAccountId: accountId, communicationsFlagged: flagged.length, reason },
+  });
+  return flagged.length;
+}
+
+// ---- Audit log -------------------------------------------------------------
+
+export async function listAudit(
+  actor: Actor,
+  p: { q?: string; action?: string[]; from?: Date; to?: Date; page?: number; pageSize?: number },
+) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  const page = Math.max(1, p.page ?? 1);
+  const pageSize = Math.min(100, Math.max(5, p.pageSize ?? 25));
+  const filters: (SQL | undefined)[] = [];
+  if (p.q?.trim()) {
+    const term = `%${p.q.trim()}%`;
+    filters.push(or(ilike(auditLog.communicationId, term), ilike(user.name, term)));
+  }
+  if (p.from) filters.push(gte(auditLog.timestamp, p.from));
+  if (p.to) filters.push(lte(auditLog.timestamp, p.to));
+  if (p.action?.length) {
+    filters.push(inArray(auditLog.action, p.action as (typeof auditLog.action.enumValues)[number][]));
+  }
+  const where = and(...filters);
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        communicationId: auditLog.communicationId,
+        metadata: auditLog.metadata,
+        timestamp: auditLog.timestamp,
+        actorName: user.name,
+      })
+      .from(auditLog)
+      .leftJoin(user, eq(user.id, auditLog.actorId))
+      .where(where)
+      .orderBy(desc(auditLog.timestamp))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db
+      .select({ total: count() })
+      .from(auditLog)
+      .leftJoin(user, eq(user.id, auditLog.actorId))
+      .where(where),
+  ]);
+  return { rows, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
+export async function getOrganization(id: string | null) {
+  if (!id) return null;
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, id));
+  return org ?? null;
+}

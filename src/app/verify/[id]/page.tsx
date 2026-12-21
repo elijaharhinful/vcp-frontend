@@ -1,168 +1,210 @@
+import { ArrowLeft, BadgeCheck, Ban, OctagonX, Share2 } from "lucide-react";
+import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import {
-  ShieldCheck,
-  ShieldX,
-  ShieldAlert,
-  ArrowLeft,
-  Clock,
-  Building2,
-} from "lucide-react";
+import { btn, FlagStrip, HandNote, PilotNote, SiteFooter, SiteHeader } from "@/components/brand";
+import { CheckedNow, CopyButton } from "@/components/client-bits";
+import { PILOT_LINE, verifyHost } from "@/lib/site";
+import { formatDateTime, verifyLine, whatsappUrl } from "@/lib/share";
+import { lookup } from "@/server/verify";
 
-import { SiteHeader } from "@/components/site-header";
-import { Button } from "@/components/ui/button";
-import { fetchVerifyResult } from "@/lib/verify";
-import { VerifyResultDtoStatus } from "@/lib/api/generated/model";
+// Results are cached and refreshed on publish/revoke via revalidatePath.
+export const revalidate = 300;
 
-export const dynamic = "force-dynamic";
-
-function formatDate(iso?: string): string {
-  if (!iso) return "";
-  return new Date(iso).toLocaleString("en-GB", {
-    dateStyle: "long",
-    timeStyle: "short",
-  });
+// No IDs are prebuilt; each is rendered on first visit, then served from cache.
+export async function generateStaticParams(): Promise<{ id: string }[]> {
+  return [];
 }
 
-export default async function VerifyResultPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const result = await fetchVerifyResult(id);
-  const status = result?.status;
+  const r = await lookup(id);
+  const title =
+    r.status === "VERIFIED" ? `Verified genuine: ${id}` : r.status === "REVOKED" ? `Revoked: ${id}` : `No record found: ${id}`;
+  return {
+    title,
+    robots: { index: false, follow: false },
+    alternates: { canonical: `/verify/${encodeURIComponent(id)}` },
+    openGraph: { title, description: PILOT_LINE },
+  };
+}
+
+export default async function VerifyResultPage({ params }: Props) {
+  const { id } = await params;
+  const result = await lookup(decodeURIComponent(id));
+  const host = verifyHost();
 
   return (
-    <div className="flex min-h-full flex-col">
+    <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10">
-        <Link
-          href="/verify"
-          className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          Check another ID
+      <main className="mx-auto w-full max-w-3xl px-5 pb-14 pt-6 md:px-8 md:pt-10">
+        <Link href="/" className={`${btn.ghost} -ml-3`}>
+          <ArrowLeft className="h-4 w-4" /> Check another ID
         </Link>
 
-        {status === VerifyResultDtoStatus.VERIFIED ? (
-          <VerifiedCard id={id} result={result!} />
-        ) : status === VerifyResultDtoStatus.REVOKED ? (
-          <RevokedCard id={id} result={result!} />
-        ) : (
-          <NotFoundCard id={id} />
+        {result.status === "VERIFIED" && (
+          <>
+            <section className="mt-4 overflow-hidden rounded-xl border-2 border-ok" aria-labelledby="result-title">
+              <div className="flex items-center gap-3 bg-ok px-5 py-4 text-white">
+                <BadgeCheck className="h-8 w-8 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                <div>
+                  <h1 id="result-title" className="text-2xl font-black uppercase leading-none tracking-tight sm:text-3xl">
+                    Verified genuine
+                  </h1>
+                  <p className="mt-1 font-mono text-sm text-white/90">ID {result.id}</p>
+                </div>
+              </div>
+              <dl className="grid gap-x-8 gap-y-4 bg-ok-soft px-5 py-5 sm:grid-cols-2">
+                <Fact label="Issued by" value={result.issuer} strong />
+                <Fact label="Scope" value={result.jurisdiction} />
+                <Fact label="Published" value={formatDateTime(result.publishedAt)} />
+                <Fact label="Status" value="Active, not withdrawn" />
+              </dl>
+            </section>
+            <OriginalText body={result.canonicalContent} line={verifyLine(result.id, host)} />
+            <PilotNote className="mt-8" />
+          </>
+        )}
+
+        {result.status === "REVOKED" && (
+          <>
+            <section className="mt-4 overflow-hidden rounded-xl border-2 border-ink" aria-labelledby="result-title">
+              <div className="flex items-center gap-3 bg-ink px-5 py-4 text-white">
+                <Ban className="h-8 w-8 shrink-0 text-gh-gold" strokeWidth={2.2} aria-hidden="true" />
+                <div>
+                  <h1 id="result-title" className="text-2xl font-black uppercase leading-none tracking-tight sm:text-3xl">
+                    Revoked
+                  </h1>
+                  <p className="mt-1 text-sm text-slate-200">Genuine, but withdrawn. Do not act on it.</p>
+                </div>
+              </div>
+              <div className="bg-warn-soft px-5 py-5">
+                {result.reason && (
+                  <p className="text-[15px] font-medium leading-relaxed text-ink">{result.reason}</p>
+                )}
+                <dl className={`grid gap-x-8 gap-y-4 sm:grid-cols-2 ${result.reason ? "mt-5" : ""}`}>
+                  <Fact label="Issued by" value={result.issuer} strong />
+                  <Fact label="Scope" value={result.jurisdiction} />
+                  <Fact label="Published" value={formatDateTime(result.publishedAt)} />
+                  <Fact label="Revoked" value={formatDateTime(result.revokedAt) || "Yes"} />
+                </dl>
+              </div>
+            </section>
+            <OriginalText
+              body={result.canonicalContent}
+              line={verifyLine(result.id, host)}
+              withdrawn
+            />
+            <PilotNote className="mt-8" />
+          </>
+        )}
+
+        {result.status === "NOT_FOUND" && (
+          <>
+            <section className="mt-4 overflow-hidden rounded-xl bg-npp-red text-white" aria-labelledby="result-title">
+              <div className="px-5 pb-6 pt-6 sm:px-8 sm:pt-8">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5">
+                    <Image src="/brand/npp-logo.png" alt="" width={22} height={21} />
+                    <span className="text-xs font-black uppercase tracking-tight text-ink">NPP Verify</span>
+                  </div>
+                  <FlagStrip className="h-1.5 w-12" />
+                </div>
+                <OctagonX className="mt-7 h-12 w-12" strokeWidth={2.2} aria-hidden="true" />
+                <h1
+                  id="result-title"
+                  className="mt-3 text-[46px] font-black uppercase leading-[0.9] tracking-tight sm:text-7xl"
+                >
+                  No record
+                  <br />
+                  found
+                </h1>
+                <p className="mt-4 text-xl font-bold leading-snug sm:text-2xl">
+                  This message was not issued through NPP Verify. Do not forward it.
+                </p>
+                <div className="mt-6 rounded-lg bg-white/10 px-4 py-3 ring-1 ring-white/30">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white">ID checked</p>
+                  <p className="mt-1 break-all font-mono text-2xl font-semibold">{result.id || "(empty)"}</p>
+                  <p className="mt-2 text-sm text-white">
+                    <CheckedNow /> · {host}
+                  </p>
+                </div>
+              </div>
+              <p className="border-t border-white/25 bg-[#B0000F] px-5 py-3 text-xs leading-relaxed text-white sm:px-8">
+                {PILOT_LINE}
+              </p>
+            </section>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <a
+                href={whatsappUrl(
+                  `NO RECORD FOUND for ID ${result.id} on ${host}. This message was not issued through NPP Verify. Do not forward it.`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${btn.red} py-4`}
+              >
+                <Share2 className="h-4 w-4" /> Share warning to WhatsApp
+              </a>
+              <Link href="/#vid" className={btn.outline}>
+                Retype the ID
+              </Link>
+            </div>
+            <div className="mt-8 border-t border-slate-200 pt-6">
+              <HandNote>Screenshot this &amp; post it back in the group</HandNote>
+              <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-slate-600">
+                Before you share, check you typed every character exactly. Capitals matter: a lowercase{" "}
+                <span className="font-mono">l</span> and a capital <span className="font-mono">I</span> are
+                different.
+              </p>
+            </div>
+          </>
         )}
       </main>
-    </div>
+      <SiteFooter />
+    </>
   );
 }
 
-function IdChip({ id }: { id: string }) {
-  return (
-    <span className="rounded-md bg-black/10 px-2 py-1 font-mono text-sm tracking-wider dark:bg-white/10">
-      {id}
-    </span>
-  );
-}
-
-function VerifiedCard({
-  id,
-  result,
+function OriginalText({
+  body,
+  line,
+  withdrawn = false,
 }: {
-  id: string;
-  result: { canonicalContent?: string; issuer?: string; jurisdiction?: string; publishedAt?: string };
+  body: string;
+  line: string;
+  withdrawn?: boolean;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-success/30">
-      <div className="flex flex-col items-center gap-2 bg-success px-6 py-8 text-center text-success-foreground">
-        <ShieldCheck className="size-12" />
-        <p className="text-2xl font-bold tracking-tight">VERIFIED GENUINE</p>
-        <IdChip id={id} />
-      </div>
-      <div className="flex flex-col gap-5 bg-card p-6">
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            <Building2 className="size-3.5" /> Issued by
-          </span>
-          <p className="font-heading text-lg font-semibold">{result.issuer}</p>
-          <p className="text-sm text-muted-foreground">{result.jurisdiction}</p>
+    <section className="mt-10" aria-labelledby="original-title">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 id="original-title" className="text-xl font-black uppercase tracking-tight">
+            Original wording
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">Compare word for word with what you received.</p>
         </div>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Exact original text (compare word for word)
-          </span>
-          <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/50 p-4 font-sans text-sm leading-relaxed">
-            {result.canonicalContent}
-          </pre>
-        </div>
-
-        {result.publishedAt ? (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Clock className="size-3.5" />
-            Published {formatDate(result.publishedAt)}
-          </p>
-        ) : null}
+        <CopyButton text={`${body}\n\n${line}`} className={btn.small} />
       </div>
-    </div>
+      <div
+        className={`mt-4 rounded-lg border border-slate-200 bg-slate-50 px-5 py-5 font-mono text-[14px] leading-[1.75] sm:px-6 ${
+          withdrawn ? "text-slate-600" : "text-ink"
+        }`}
+      >
+        <p className="whitespace-pre-wrap break-words">{body}</p>
+        <p className="mt-4 border-t border-dashed border-slate-300 pt-3 text-slate-600">{line}</p>
+      </div>
+    </section>
   );
 }
 
-function RevokedCard({
-  id,
-  result,
-}: {
-  id: string;
-  result: { issuer?: string; jurisdiction?: string };
-}) {
+function Fact({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-brand-red/40">
-      <div className="flex flex-col items-center gap-2 bg-brand-red px-6 py-8 text-center text-white">
-        <ShieldAlert className="size-12" />
-        <p className="text-2xl font-bold tracking-tight">REVOKED</p>
-        <IdChip id={id} />
-      </div>
-      <div className="flex flex-col gap-3 bg-card p-6">
-        <p className="text-sm">
-          This ID was a genuine communication but has since been{" "}
-          <span className="font-semibold text-brand-red">revoked</span>. Do not
-          rely on it. It may have come from an account that was later found
-          compromised or removed.
-        </p>
-        {result.issuer ? (
-          <p className="text-sm text-muted-foreground">
-            Originally issued by {result.issuer}. {result.jurisdiction}
-          </p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-// Designed to be screenshotted and reshared to kill a fake in the same group
-// where it is spreading (PRD FR-19).
-function NotFoundCard({ id }: { id: string }) {
-  return (
-    <div className="overflow-hidden rounded-xl border-2 border-brand-red">
-      <div className="flex flex-col items-center gap-3 bg-brand-red px-6 py-12 text-center text-white">
-        <ShieldX className="size-16" />
-        <p className="text-3xl font-black tracking-tight">NO RECORD FOUND</p>
-        <IdChip id={id} />
-        <p className="max-w-sm text-sm text-white/90">
-          This is not a genuine NPP communication. No official message with this
-          ID exists, even if it looks official.
-        </p>
-      </div>
-      <div className="flex flex-col gap-3 bg-card p-6">
-        <p className="text-sm text-muted-foreground">
-          If someone shared this claiming it is from the NPP, treat it as fake.
-          Screenshot this page and share it back into the group to warn others.
-        </p>
-        <Button
-          render={<Link href="/verify">Check a different ID</Link>}
-          variant="outline"
-          className="self-start"
-        />
-      </div>
+    <div>
+      <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">{label}</dt>
+      <dd className={`mt-1 leading-snug text-ink ${strong ? "text-[17px] font-bold" : "text-[15px]"}`}>{value}</dd>
     </div>
   );
 }

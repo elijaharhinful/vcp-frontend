@@ -1,71 +1,66 @@
-"use client";
-
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
+import { SiteHeader } from "@/components/brand";
+import { getOrganization } from "@/server/accounts";
+import { requireActor } from "@/server/actor";
+import { NavTabs, SignOutButton } from "./nav";
 
-import { Wordmark } from "@/components/wordmark";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { authControllerMe } from "@/lib/api/generated/auth/auth";
-import { clearTokens, getAccessToken } from "@/lib/session";
+export const metadata: Metadata = { title: "Communicator", robots: { index: false, follow: false } };
 
-export default function CommunicatorLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const router = useRouter();
-
-  // Client-side guard: no token means straight to login. The real enforcement
-  // is server-side (JWT guard); this is just UX so we never render a shell that
-  // will only 401.
-  useEffect(() => {
-    if (!getAccessToken()) router.replace("/login");
-  }, [router]);
-
-  const { data: me, isError } = useQuery({
-    queryKey: ["me"],
-    queryFn: ({ signal }) => authControllerMe(signal),
-    retry: false,
-  });
-
-  useEffect(() => {
-    if (isError) {
-      clearTokens();
-      router.replace("/login");
-    }
-  }, [isError, router]);
-
-  function logout() {
-    clearTokens();
-    router.replace("/login");
-  }
+export default async function CommunicatorLayout({ children }: { children: React.ReactNode }) {
+  const actor = await requireActor();
+  const org = await getOrganization(actor.orgId);
+  const tabs = [
+    { href: "/communicator", label: "Communications" },
+    ...(actor.isAdmin
+      ? [
+          { href: "/communicator/admin/accounts", label: "Accounts" },
+          { href: "/communicator/admin/organizations", label: "Organisations" },
+          { href: "/communicator/admin/audit", label: "Audit log" },
+        ]
+      : []),
+    { href: "/communicator/security", label: "Security" },
+  ];
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4">
-          <Wordmark href="/communicator" />
+    <div className="flex min-h-dvh flex-col bg-slate-50">
+      <SiteHeader
+        wide
+        right={
           <div className="flex items-center gap-3">
-            {me ? (
-              <div className="hidden items-center gap-2 sm:flex">
-                <span className="text-sm font-medium">{me.name}</span>
-                <Badge variant="secondary">{me.role}</Badge>
-              </div>
-            ) : null}
-            <Button variant="ghost" size="sm" onClick={logout}>
-              <LogOut className="size-4" />
-              <span className="hidden sm:inline">Log out</span>
-            </Button>
+            <span className="hidden text-right text-sm leading-tight sm:block">
+              <span className="block font-semibold text-ink">
+                {actor.name}
+                {actor.isAdmin && (
+                  <span className="ml-1.5 rounded bg-ink px-1.5 py-0.5 align-middle text-xs font-bold uppercase tracking-[0.1em] text-white">
+                    Admin
+                  </span>
+                )}
+              </span>
+              <span className="block text-xs text-slate-600">{org?.name ?? "No organisation"}</span>
+            </span>
+            <SignOutButton />
+          </div>
+        }
+      />
+      <div className="border-b border-slate-200 bg-white">
+        <NavTabs tabs={tabs} />
+      </div>
+      {!actor.twoFactorEnabled && (
+        <div className="border-b border-gh-gold/60 bg-warn-soft">
+          <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-3 text-sm text-ink sm:flex-row sm:items-center sm:justify-between md:px-8">
+            <p className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+              Your account has no authenticator app yet. Anyone with your password can publish in the party&apos;s name.
+            </p>
+            <Link href="/communicator/security" className="shrink-0 font-semibold text-npp-blue underline-offset-4 hover:underline">
+              Set it up now
+            </Link>
           </div>
         </div>
-      </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-        {children}
-      </main>
+      )}
+      <div className="flex-1">{children}</div>
     </div>
   );
 }
