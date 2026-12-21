@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { btn, FlagStrip, HandNote, PilotNote, SiteFooter, SiteHeader } from "@/components/brand";
+import { WaText } from "@/components/wa-text";
 import { CheckedNow, CopyButton } from "@/components/client-bits";
 import { PILOT_LINE, verifyHost } from "@/lib/site";
 import { formatDateTime, verifyLine, whatsappUrl } from "@/lib/share";
@@ -193,7 +194,7 @@ function OriginalText({
           withdrawn ? "text-slate-600" : "text-ink"
         }`}
       >
-        <p className="whitespace-pre-wrap break-words">{body}</p>
+        <WaText text={body} />
         <p className="mt-4 border-t border-dashed border-slate-300 pt-3 text-slate-600">{line}</p>
       </div>
     </section>

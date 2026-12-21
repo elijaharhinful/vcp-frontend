@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -25,7 +26,8 @@ export const commStatus = pgEnum("comm_status", COMM_STATUSES);
 
 export const auditAction = pgEnum("audit_action", AUDIT_ACTIONS);
 
-// Org hierarchy: HQ -> constituency -> polling station. The jurisdiction label
+// Org hierarchy: HQ -> region -> constituency -> electoral area -> polling
+// station, plus wings/directorates that can sit under any office. The jurisdiction label
 // is read at verification time, never copied onto a communication, so a
 // verified result always reflects current org data.
 export const organizations = pgTable("organizations", {
@@ -130,3 +132,43 @@ export type RenderedAsset = typeof renderedAssets.$inferSelect;
 export type CommStatus = (typeof commStatus.enumValues)[number];
 export type CommFormat = (typeof commFormat.enumValues)[number];
 export type AuditAction = (typeof auditAction.enumValues)[number];
+
+// When each officer last opened the notification bell. Updates newer than
+// this show as unread; the "waiting for you" list is always live.
+export const notificationReads = pgTable("notification_reads", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+});
+
+// Updates an officer has opened one by one (newer than seenAt but already read).
+export const notificationItemsRead = pgTable(
+  "notification_items_read",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    auditId: uuid("audit_id")
+      .notNull()
+      .references(() => auditLog.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.auditId] })],
+);
+
+// People an author asked to approve a message. They see it first in their
+// bell; anyone else who may approve still can (convenience over strictness).
+export const approvalRequests = pgTable(
+  "approval_requests",
+  {
+    communicationId: varchar("communication_id", { length: 24 })
+      .notNull()
+      .references(() => communications.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    requestedBy: text("requested_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.communicationId, t.userId] })],
+);

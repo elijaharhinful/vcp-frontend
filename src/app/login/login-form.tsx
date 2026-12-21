@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Brush, btn } from "@/components/brand";
+import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +26,7 @@ function friendly(message: string | undefined, status?: number): string {
   return message || "Sign-in failed. Try again.";
 }
 
-export function LoginForm() {
+export function LoginForm({ returnTo = "/communicator" }: { returnTo?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<"credentials" | "code">("credentials");
   const [mode, setMode] = useState<Mode>("phone");
@@ -38,7 +39,7 @@ export function LoginForm() {
   const codeRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const done = () => {
-    router.replace("/communicator");
+    router.replace(returnTo);
     router.refresh();
   };
 
@@ -208,15 +209,15 @@ export function LoginForm() {
       <label className="mt-4 block text-sm font-medium text-ink" htmlFor="pw">
         Password
       </label>
-      <input
+      <PasswordInput
         id="pw"
-        type="password"
+        wrapperClassName="mt-1.5"
         required
         autoComplete="current-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         className={cn(
-          "mt-1.5 w-full rounded-md border px-3 py-3 text-[16px] outline-none focus:border-npp-blue",
+          "w-full rounded-md border px-3 py-3 text-[16px] outline-none focus:border-npp-blue",
           error ? "border-npp-red" : "border-slate-300",
         )}
       />

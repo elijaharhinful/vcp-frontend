@@ -3,7 +3,7 @@ import { Caveat_Brush, Geist, Geist_Mono } from "next/font/google";
 import { siteOrigin } from "@/lib/site";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist", subsets: ["latin"], display: "swap" });
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"], style: ["normal", "italic"], display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "swap" });
 const caveatBrush = Caveat_Brush({
   variable: "--font-caveat-brush",

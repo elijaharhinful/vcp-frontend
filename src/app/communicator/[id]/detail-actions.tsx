@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { btn, inputCls } from "@/components/brand";
 import { whatsappUrl } from "@/lib/share";
-import { approveAction, publishAction, revokeAction, type ActionResult } from "../actions";
+import { approveAction, publishAction, requestApproversAction, revokeAction, type ActionResult } from "../actions";
 
 function useAction() {
   const router = useRouter();
@@ -96,7 +96,7 @@ export function PublishedActions({
         <span aria-live="polite">{copied ? "Text copied" : "Copy text"}</span>
       </button>
       {(hasImage || hasPdf) && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className={`grid gap-3 ${hasImage && hasPdf ? "grid-cols-2" : "grid-cols-1"}`}>
           {hasImage && (
             <a href={`/communicator/${id}/download/image`} className={btn.outline}>
               <ImageDown className="h-4 w-4" aria-hidden="true" /> Image
@@ -113,6 +113,127 @@ export function PublishedActions({
   );
 }
 
+type Approver = { id: string; name: string; role: string | null; commsRole: string | null; orgId: string | null; orgName: string | null };
+
+/**
+ * The author picks who should approve. Picked people see it first in their
+ * bell, marked "Asked you"; anyone else allowed can still approve. The link
+ * lets the author chase it on WhatsApp; it grants nothing by itself.
+ */
+export function AskForApproval({
+  id,
+  link,
+  title,
+  approvers,
+  requested,
+}: {
+  id: string;
+  link: string;
+  title: string;
+  approvers: Approver[];
+  requested: string[];
+}) {
+  const a = useAction();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [copied, setCopied] = useState(false);
+  const [sent, setSent] = useState<number | null>(null);
+  const asked = new Set(requested);
+  const message = `Please review and approve "${title}" on NPP Verify. Sign in and it opens the message:\n${link}`;
+  const roleOf = (p: Approver) =>
+    p.role === "admin" ? "Admin" : p.commsRole === "HQ" ? "HQ" : (p.orgName ?? "Officer");
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <p className="text-sm font-semibold text-ink">Ask someone to approve it</p>
+      <p className="mt-1 text-sm leading-relaxed text-slate-600">
+        The people you pick get it at the top of their notifications. Anyone else listed can still approve it.
+      </p>
+      {approvers.length === 0 ? (
+        <p className="mt-3 text-sm font-medium text-npp-red">Nobody can approve this yet. Ask an admin to add a second officer.</p>
+      ) : (
+        <ul className="mt-3 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
+          {approvers.map((p) => {
+            const already = asked.has(p.id);
+            return (
+              <li key={p.id}>
+                <label className={`flex items-center gap-3 px-3 py-2.5 text-sm ${already ? "text-slate-500" : "cursor-pointer hover:bg-slate-50"}`}>
+                  <input
+                    type="checkbox"
+                    disabled={already}
+                    checked={already || picked.has(p.id)}
+                    onChange={(e) =>
+                      setPicked((s) => {
+                        const n = new Set(s);
+                        if (e.target.checked) n.add(p.id);
+                        else n.delete(p.id);
+                        return n;
+                      })
+                    }
+                    className="h-4 w-4 shrink-0 accent-npp-blue"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink">{p.name}</span>
+                  <span className="shrink-0 truncate text-xs text-slate-500">{already ? "Asked" : roleOf(p)}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={a.pending || picked.size === 0}
+          onClick={() =>
+            a.runIt(async () => {
+              const res = await requestApproversAction(id, [...picked]);
+              if (res.ok) {
+                setSent(res.data);
+                setPicked(new Set());
+              }
+              return res.ok ? { ok: true, data: null } : res;
+            })
+          }
+          className={btn.primary}
+        >
+          {a.pending && <Loader2 className="h-4 w-4 animate-spin" />}
+          {picked.size > 1 ? `Notify ${picked.size} people` : "Notify"}
+        </button>
+        {sent !== null && (
+          <span className="inline-flex items-center gap-1.5 text-sm text-ok" aria-live="polite">
+            <Check className="h-4 w-4" aria-hidden="true" /> {sent === 1 ? "Notified" : `${sent} notified`}
+          </span>
+        )}
+      </div>
+      <ErrorLine error={a.error} />
+
+      <div className="mt-4 border-t border-slate-200 pt-4">
+        <p className="text-sm text-slate-600">Or chase it outside the app. They still sign in to approve.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <a
+            href={whatsappUrl(message)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-md bg-wa px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-white transition-colors duration-150 hover:bg-wa-hover"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" /> Ask on WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={async () => {
+              await navigator.clipboard.writeText(link);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            }}
+            className={btn.outline}
+          >
+            {copied ? <Check className="h-4 w-4 text-ok" /> : <Copy className="h-4 w-4" />}
+            <span aria-live="polite">{copied ? "Link copied" : "Copy link"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 export function RevokeButton({ id }: { id: string }) {
   const a = useAction();
   const [open, setOpen] = useState(false);

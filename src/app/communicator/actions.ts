@@ -4,9 +4,17 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { COMMS_ROLES } from "@/lib/auth";
+import { ORG_LEVELS } from "@/lib/enums";
 import { ActionError, getActor, type Actor } from "@/server/actor";
-import { createAccount, createOrganization, revokeAccount } from "@/server/accounts";
-import { approve, createDraft, publish, revoke, submitForApproval, updateDraft } from "@/server/comms";
+import {
+  createAccount,
+  createOrganization,
+  restoreAccount,
+  revokeAccount,
+  setAccountPassword,
+  updateOrganization,
+} from "@/server/accounts";
+import { approve, createDraft, publish, requestApprovers, revoke, submitForApproval, updateDraft } from "@/server/comms";
 
 export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -60,6 +68,10 @@ export async function submitAction(id: string) {
   return run((actor) => submitForApproval(actor, id).then(() => null));
 }
 
+export async function requestApproversAction(id: string, userIds: string[]) {
+  return run((actor) => requestApprovers(actor, id, z.array(z.string().min(1).max(64)).max(50).parse(userIds)));
+}
+
 export async function approveAction(id: string) {
   return run((actor) => approve(actor, id).then(() => null));
 }
@@ -106,9 +118,17 @@ export async function revokeAccountAction(accountId: string, reason: string, wit
   return run((actor) => revokeAccount(actor, accountId, reason.trim(), withdraw === true));
 }
 
+export async function setAccountPasswordAction(accountId: string, newPassword: string) {
+  return run((actor) => setAccountPassword(actor, accountId, newPassword));
+}
+
+export async function restoreAccountAction(accountId: string) {
+  return run((actor) => restoreAccount(actor, accountId));
+}
+
 const orgSchema = z.object({
   name: z.string().trim().min(3, "Enter the organisation name.").max(160),
-  level: z.enum(["HQ", "CONSTITUENCY", "POLLING_STATION"]),
+  level: z.enum(ORG_LEVELS),
   parentId: z.string().nullable(),
   jurisdictionLabel: z
     .string()
@@ -122,6 +142,14 @@ export async function createOrganizationAction(input: z.input<typeof orgSchema>)
   return run(async (actor) => {
     const p = orgSchema.parse(input);
     const org = await createOrganization(actor, { ...p, parentId: p.parentId || null });
+    return org.id;
+  });
+}
+
+export async function updateOrganizationAction(id: string, input: z.input<typeof orgSchema>) {
+  return run(async (actor) => {
+    const p = orgSchema.parse(input);
+    const org = await updateOrganization(actor, id, { ...p, parentId: p.parentId || null });
     return org.id;
   });
 }

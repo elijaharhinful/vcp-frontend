@@ -9,6 +9,17 @@ export function shareBody(canonicalContent: string, id: string, host: string): s
   return `${canonicalContent}\n\n${verifyLine(id, host)}`;
 }
 
+/** Where to go after sign-in: only pages inside the communicator app, never another site. */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || !/^\/communicator(\/[A-Za-z0-9/_-]*)?$/.test(next)) return "/communicator";
+  return next;
+}
+
+/** A link an author can send to approvers: sign in, then land on the message. */
+export function approvalLink(origin: string, id: string): string {
+  return `${origin}/login?next=${encodeURIComponent(`/communicator/${id}`)}`;
+}
+
 export function whatsappUrl(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }

@@ -49,7 +49,9 @@ public, no-login verification portal and the signed-in communicator/admin app. R
   all state in the URL (`useTableUrl`), column visibility and density in localStorage.
 - No generic AI-default UI: no indigo/violet gradients, glassmorphism, emoji icons, lorem ipsum,
   eyebrow labels or `transition-all`.
-- Non-admins only ever see their own organization's data; enforce it in `src/server/`, never in UI.
+- Data scoping is enforced in `src/server/`, never in UI. Officers see their own office's messages;
+  for approval they also see PENDING messages from offices below theirs (HQ sees all pending).
+  The owner (convenience first, but keep four-eyes, audit and revocation) chose this on purpose.
 - Accessibility: semantic HTML, labelled inputs, visible focus, 4.5:1 contrast, keyboard nav.
 - The public `/verify/[id]` page is the busiest, most-screenshotted surface: keep it ISR-cached
   (`revalidatePath` on publish/revoke) and dependency-light. Drafts must read exactly like a fake ID.
@@ -58,6 +60,12 @@ public, no-login verification portal and the signed-in communicator/admin app. R
 
 - Communication IDs are 12 random characters from an unambiguous alphabet, non-sequential.
 - Results are jurisdiction-scoped (issuer + scope), not just genuine/fake (FR-20).
+- Approval: anyone eligible but the author may approve (admin, same office, HQ, or a parent office).
+  Authors can ask named approvers (`approval_requests`); they get a "Asked you" notification first.
+- Message text is plain text with WhatsApp markers (`*bold*`, `_italic_`, `~strike~`, ```` ``` ````,
+  lists, `> ` quotes), parsed by `src/lib/wa-format.ts`. The signature covers the raw text.
+- Org levels: HQ, region, constituency, electoral area, polling station, wing. An officer's
+  `commsRole` follows their office's level; admins can edit an office after creating it.
 - The internal title is for communicators only. Public pages, flyers and PDFs show the wording.
 - Distribution is click-to-share only (`https://wa.me/?text=...`). No WhatsApp Business API.
 - The verify line and QR origin come from `NEXT_PUBLIC_SITE_URL` (`src/lib/site.ts`): a custom

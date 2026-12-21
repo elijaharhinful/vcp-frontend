@@ -8,8 +8,11 @@ import {
   gte,
   ilike,
   inArray,
+  isNull,
   lte,
+  ne,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { db } from "@/db";
@@ -17,6 +20,7 @@ import { user } from "@/db/auth-schema";
 import {
   auditLog,
   communications,
+  approvalRequests,
   organizations,
   renderedAssets,
   type CommFormat,
@@ -37,19 +41,53 @@ import { putObject } from "./storage";
 
 // Draft -> (submit -> approve) -> publish -> revoke (FR-2/3/5/7).
 
-function scopeWhere(actor: Actor): SQL | undefined {
-  // Admins see everything; communicators see their own organization only.
-  if (actor.isAdmin) return undefined;
-  if (!actor.orgId) throw new ActionError("Your account has no organization.", "FORBIDDEN");
-  return eq(communications.orgId, actor.orgId);
+// ---- Who sees and approves what ---------------------------------------------
+// Convenience over strictness, with four-eyes kept: a message can be approved
+// by anyone but its author who is a platform admin, any officer of the same
+// office, any HQ officer, or an officer of an office above it (a constituency
+// over its polling stations). Everything else (editing, publishing, revoking)
+// stays with the author's own office and admins.
+
+/** Offices below `orgId`, at any depth, as a subquery. */
+export function subOrgIds(orgId: string): SQL {
+  return sql`(with recursive sub(id) as (select id from organizations where parent_id = ${orgId} union select o.id from organizations o join sub on o.parent_id = sub.id) select id from sub)`;
 }
 
-async function getScoped(id: string, actor: Actor): Promise<Communication> {
+/** Offices above `orgId`, at any depth, as a subquery. */
+export function superOrgIds(orgId: string): SQL {
+  return sql`(with recursive up(id, parent_id) as (select id, parent_id from organizations where id = ${orgId} union select o.id, o.parent_id from organizations o join up on o.id = up.parent_id) select id from up where id <> ${orgId})`;
+}
+
+/** May this officer look at (and approve) messages of this office? */
+async function oversees(actor: Actor, orgId: string): Promise<boolean> {
+  if (actor.isAdmin || actor.commsRole === "HQ" || actor.orgId === orgId) return true;
+  if (!actor.orgId) return false;
+  const rows = await db.execute<{ ok: number }>(sql`select 1 as ok where ${orgId} in ${subOrgIds(actor.orgId)}`);
+  return rows.rows.length > 0;
+}
+
+function scopeWhere(actor: Actor): SQL | undefined {
+  // Admins see everything. Officers see their own office, plus anything
+  // waiting for approval that they are allowed to approve.
+  if (actor.isAdmin) return undefined;
+  if (!actor.orgId) throw new ActionError("Your account has no organization.", "FORBIDDEN");
+  const approvable = and(
+    eq(communications.status, "PENDING_APPROVAL"),
+    ne(communications.authorId, actor.id),
+    actor.commsRole === "HQ" ? undefined : sql`${communications.orgId} in ${subOrgIds(actor.orgId)}`,
+  );
+  return or(eq(communications.orgId, actor.orgId), approvable);
+}
+
+/**
+ * Load a message for `actor`. "view" also lets approvers above the office in;
+ * "own" is for changes only the author's office (or an admin) may make.
+ */
+async function getScoped(id: string, actor: Actor, mode: "view" | "own" = "own"): Promise<Communication> {
   const [comm] = await db.select().from(communications).where(eq(communications.id, id));
   if (!comm) throw new ActionError("Communication not found.", "NOT_FOUND");
-  if (!actor.isAdmin && comm.orgId !== actor.orgId) {
-    throw new ActionError("This communication is outside your organization.", "FORBIDDEN");
-  }
+  const ok = actor.isAdmin || comm.orgId === actor.orgId || (mode === "view" && (await oversees(actor, comm.orgId)));
+  if (!ok) throw new ActionError("This communication is outside your organization.", "FORBIDDEN");
   return comm;
 }
 
@@ -162,7 +200,7 @@ export async function listCommunications(actor: Actor, p: ListParams) {
 export type CommunicationRow = Awaited<ReturnType<typeof listCommunications>>["rows"][number];
 
 export async function getCommunicationDetail(id: string, actor: Actor) {
-  const comm = await getScoped(id, actor);
+  const comm = await getScoped(id, actor, "view");
   const [org] = await db.select().from(organizations).where(eq(organizations.id, comm.orgId));
   const [author] = await db
     .select({ name: user.name })
@@ -231,14 +269,59 @@ export async function submitForApproval(actor: Actor, id: string): Promise<void>
   await logAudit({ action: "SUBMITTED", actorId: actor.id, communicationId: id });
 }
 
-export async function approve(actor: Actor, id: string): Promise<void> {
+/**
+ * Everyone who may approve a pending message (see the rules above), never its
+ * author, never a revoked account. Offices nearest the message come first.
+ */
+export async function listApprovers(comm: Pick<Communication, "orgId" | "authorId">) {
+  return db
+    .select({ id: user.id, name: user.name, role: user.role, commsRole: user.commsRole, orgId: user.orgId, orgName: organizations.name })
+    .from(user)
+    .leftJoin(organizations, eq(organizations.id, user.orgId))
+    .where(
+      and(
+        or(
+          eq(user.role, "admin"),
+          eq(user.orgId, comm.orgId),
+          eq(user.commsRole, "HQ"),
+          sql`${user.orgId} in ${superOrgIds(comm.orgId)}`,
+        ),
+        ne(user.id, comm.authorId),
+        or(isNull(user.banned), eq(user.banned, false)),
+      ),
+    )
+    .orderBy(sql`case when ${user.orgId} = ${comm.orgId} then 0 when ${user.role} = 'admin' then 2 else 1 end`, asc(user.name));
+}
+
+/** The people the author asked to approve, in the order they were asked. */
+export async function listRequestedApprovers(id: string) {
+  return db
+    .select({ id: user.id, name: user.name })
+    .from(approvalRequests)
+    .innerJoin(user, eq(user.id, approvalRequests.userId))
+    .where(eq(approvalRequests.communicationId, id))
+    .orderBy(asc(approvalRequests.createdAt));
+}
+
+/** Ask specific people to approve. They see it first; others may still approve. */
+export async function requestApprovers(actor: Actor, id: string, userIds: string[]): Promise<number> {
   const comm = await getScoped(id, actor);
+  assertStatus(comm, ["PENDING_APPROVAL"], "ask for approval on");
+  const allowed = new Set((await listApprovers(comm)).map((a) => a.id));
+  const picked = [...new Set(userIds)].filter((u) => allowed.has(u));
+  if (picked.length === 0) throw new ActionError("Pick at least one person who can approve it.");
+  await db
+    .insert(approvalRequests)
+    .values(picked.map((userId) => ({ communicationId: id, userId, requestedBy: actor.id })))
+    .onConflictDoNothing();
+  return picked.length;
+}
+
+export async function approve(actor: Actor, id: string): Promise<void> {
+  const comm = await getScoped(id, actor, "view");
   assertStatus(comm, ["PENDING_APPROVAL"], "approve");
   if (comm.authorId === actor.id) {
     throw new ActionError("You can't approve your own draft. Ask another approver.", "FORBIDDEN");
-  }
-  if (!actor.isAdmin && actor.commsRole !== "HQ") {
-    throw new ActionError("Only HQ officers or admins can approve.", "FORBIDDEN");
   }
   await db
     .update(communications)
@@ -268,15 +351,19 @@ export async function publish(actor: Actor, id: string): Promise<void> {
       qrPayload,
     },
   ];
-  if (comm.format === "IMAGE") {
-    const png = await renderFlyerPng(comm, org.name, qrPayload);
-    const key = await putObject(`${comm.id}/flyer.png`, png, "image/png");
-    assets.push({ communicationId: comm.id, format: "IMAGE", storageKey: key, qrPayload });
-  }
-  if (comm.format === "PDF") {
-    const pdf = await renderPdf({ ...comm, publishedAt }, org.name, org.jurisdictionLabel, qrPayload);
-    const key = await putObject(`${comm.id}/release.pdf`, pdf, "application/pdf");
-    assets.push({ communicationId: comm.id, format: "PDF", storageKey: key, qrPayload });
+  // Flyers and letters both get the image and the PDF: the image is what
+  // forwards well on WhatsApp, the PDF is what prints and files well.
+  if (comm.format === "IMAGE" || comm.format === "PDF") {
+    const [png, pdf] = await Promise.all([
+      renderFlyerPng(comm, org.name, qrPayload),
+      renderPdf({ ...comm, publishedAt }, org.name, org.jurisdictionLabel, qrPayload),
+    ]);
+    const [pngKey, pdfKey] = await Promise.all([
+      putObject(`${comm.id}/flyer.png`, png, "image/png"),
+      putObject(`${comm.id}/release.pdf`, pdf, "application/pdf"),
+    ]);
+    assets.push({ communicationId: comm.id, format: "IMAGE", storageKey: pngKey, qrPayload });
+    assets.push({ communicationId: comm.id, format: "PDF", storageKey: pdfKey, qrPayload });
   }
 
   await db.transaction(async (tx) => {

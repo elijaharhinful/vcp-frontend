@@ -8,6 +8,34 @@
       "when": 1797809530699,
       "tag": "0000_known_marvel_apes",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797845476135,
+      "tag": "0001_harsh_paper_doll",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797846804923,
+      "tag": "0002_secret_tana_nile",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797848435286,
+      "tag": "0003_motionless_jimmy_woo",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797849091291,
+      "tag": "0004_abnormal_deathbird",
+      "breakpoints": true
     }
   ]
 }

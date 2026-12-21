@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { auditLog, communications, organizations } from "@/db/domain-schema";
 import { auth, type CommsRole } from "@/lib/auth";
+import { canBeParent, type OrgLevel } from "@/lib/enums";
 import { ActionError, type Actor } from "./actor";
 import { logAudit } from "./audit";
 import { revalidateVerify } from "./revalidate";
@@ -38,14 +39,74 @@ export async function createOrganization(
   actor: Actor,
   input: {
     name: string;
-    level: "HQ" | "CONSTITUENCY" | "POLLING_STATION";
+    level: OrgLevel;
     parentId: string | null;
     jurisdictionLabel: string;
     approvalRequired: boolean;
   },
 ) {
   if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  await checkParent(input.level, input.parentId, null);
   const [org] = await db.insert(organizations).values(input).returning();
+  await logAudit({ action: "ORG_CREATED", actorId: actor.id, metadata: { orgId: org.id, name: org.name } });
+  return org;
+}
+
+// A parent must sit higher in the structure, and an office can never end up
+// under itself or one of its own sub-offices.
+async function checkParent(level: OrgLevel, parentId: string | null, selfId: string | null) {
+  if (level === "HQ") {
+    if (parentId) throw new ActionError("National HQ sits at the top and has no parent.", "BAD_REQUEST");
+    return;
+  }
+  if (!parentId) throw new ActionError("Choose the office this one sits under.", "BAD_REQUEST");
+  const parent = await getOrganization(parentId);
+  if (!parent) throw new ActionError("That parent office no longer exists.", "BAD_REQUEST");
+  if (!canBeParent(parent.level, level)) throw new ActionError("That parent sits at the wrong level for this office.", "BAD_REQUEST");
+  if (selfId) {
+    const below = await db.execute<{ id: string }>(sql`
+      with recursive t(id) as (
+        select ${selfId}::text
+        union all
+        select o.id from ${organizations} o join t on o.parent_id = t.id
+      )
+      select id from t`);
+    if (below.rows.some((r) => r.id === parentId)) {
+      throw new ActionError("An office cannot sit under itself or one of its own sub-offices.", "BAD_REQUEST");
+    }
+  }
+}
+
+export async function updateOrganization(
+  actor: Actor,
+  id: string,
+  input: {
+    name: string;
+    level: OrgLevel;
+    parentId: string | null;
+    jurisdictionLabel: string;
+    approvalRequired: boolean;
+  },
+) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  const before = await getOrganization(id);
+  if (!before) throw new ActionError("Organisation not found.", "NOT_FOUND");
+  await checkParent(input.level, input.parentId, id);
+  const [org] = await db.update(organizations).set(input).where(eq(organizations.id, id)).returning();
+  // An officer's role follows their office's level.
+  if (before.level !== input.level) {
+    await db.update(user).set({ commsRole: input.level }).where(eq(user.orgId, id));
+  }
+  const changed = (Object.keys(input) as (keyof typeof input)[]).filter((k) => before[k] !== input[k]);
+  await logAudit({ action: "ORG_UPDATED", actorId: actor.id, metadata: { orgId: id, name: org.name, changed } });
+  // The public result reads the issuer name and scope live, so refresh them.
+  if (before.name !== org.name || before.jurisdictionLabel !== org.jurisdictionLabel) {
+    const published = await db
+      .select({ id: communications.id })
+      .from(communications)
+      .where(and(eq(communications.orgId, id), inArray(communications.status, ["PUBLISHED", "REVOKED"])));
+    for (const c of published) revalidateVerify(c.id);
+  }
   return org;
 }
 
@@ -200,6 +261,32 @@ export async function revokeAccount(actor: Actor, accountId: string, reason: str
     metadata: { targetAccountId: accountId, withdrawPublished: withdraw, communicationsFlagged: flagged.length, reason },
   });
   return flagged.length;
+}
+
+// Undo a revocation: the officer can sign in again with their old password
+// (and authenticator, if they had one). Messages withdrawn when the account was
+// revoked stay withdrawn: a result page that flips back to genuine would
+// confuse anyone who already checked it. The officer can issue them again.
+export async function restoreAccount(actor: Actor, accountId: string) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  const [target] = await db.select({ banned: user.banned }).from(user).where(eq(user.id, accountId));
+  if (!target) throw new ActionError("Account not found.", "NOT_FOUND");
+  if (!target.banned) throw new ActionError("This account is already active.");
+  await auth.api.unbanUser({ body: { userId: accountId }, headers: await headers() });
+  await logAudit({ action: "ACCOUNT_RESTORED", actorId: actor.id, metadata: { targetAccountId: accountId } });
+}
+
+// For an officer who forgot their password (sign-in is by phone, so there is
+// no email reset). Every session they had is ended, so whoever held the old
+// password is signed out too. The admin tells them the new one in person.
+export async function setAccountPassword(actor: Actor, accountId: string, newPassword: string) {
+  if (!actor.isAdmin) throw new ActionError("Admins only.", "FORBIDDEN");
+  if (accountId === actor.id) throw new ActionError("Change your own password on your Profile page.");
+  if (newPassword.length < 10) throw new ActionError("Use at least 10 characters.");
+  const h = await headers();
+  await auth.api.setUserPassword({ body: { userId: accountId, newPassword }, headers: h });
+  await auth.api.revokeUserSessions({ body: { userId: accountId }, headers: h });
+  await logAudit({ action: "PASSWORD_RESET", actorId: actor.id, metadata: { targetAccountId: accountId } });
 }
 
 // ---- Audit log -------------------------------------------------------------

@@ -31,6 +31,7 @@ import { StatusBadge, STATUS_META } from "@/components/status-badge";
 import { COMM_STATUSES, FORMAT_LABEL, LEVEL_LABEL, type CommStatus } from "@/lib/enums";
 import { formatDateTime, formatShortDate, verifyLine, whatsappUrl } from "@/lib/share";
 import { cn } from "@/lib/utils";
+import { plainText } from "@/lib/wa-format";
 import type { CommunicationRow } from "@/server/comms";
 
 type Data = {
@@ -95,7 +96,7 @@ export function CommsTable({
           >
             {r.title}
           </Link>
-          <p className="mt-0.5 line-clamp-1 text-[13px] text-slate-600">{r.excerpt}</p>
+          <p className="mt-0.5 line-clamp-1 text-[13px] text-slate-600">{plainText(r.excerpt)}</p>
         </div>
       ),
     },

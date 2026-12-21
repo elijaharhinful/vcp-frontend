@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CommunicatorCta } from "@/components/account-menu";
 import { Brush, btn, FlagStrip, SiteFooter, SiteHeader } from "@/components/brand";
 import { VerifyForm } from "@/components/verify-form";
 import { siteOrigin, verifyHost } from "@/lib/site";
@@ -91,9 +91,7 @@ export default function HomePage() {
                 HQ, constituency and polling-station officers issue verified messages here.
               </p>
             </div>
-            <Link href="/login" className={`${btn.outline} self-start md:self-auto`}>
-              Communicator login
-            </Link>
+            <CommunicatorCta className={`${btn.outline} self-start md:self-auto`} />
           </div>
         </section>
       </main>

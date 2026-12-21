@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { HeaderAuth } from "@/components/account-menu";
 import { PILOT_LINE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -78,15 +79,7 @@ export function SiteHeader({ right, wide = false }: { right?: ReactNode; wide?: 
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className={cn("mx-auto flex h-16 items-center", wide ? "max-w-7xl" : "max-w-6xl", "justify-between gap-4 px-5 md:px-8")}>
         <Logo />
-        {right ?? (
-          <Link
-            href="/login"
-            className="whitespace-nowrap rounded-md px-2 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-600 transition-colors duration-150 hover:text-npp-blue"
-          >
-            <span className="sm:hidden">Log in</span>
-            <span className="hidden sm:inline">Communicator login</span>
-          </Link>
-        )}
+        {right ?? <HeaderAuth />}
       </div>
     </header>
   );

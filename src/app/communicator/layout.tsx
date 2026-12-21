@@ -4,7 +4,9 @@ import { ShieldAlert } from "lucide-react";
 import { SiteHeader } from "@/components/brand";
 import { getOrganization } from "@/server/accounts";
 import { requireActor } from "@/server/actor";
-import { NavTabs, SignOutButton } from "./nav";
+import { AccountMenu } from "@/components/account-menu";
+import { NotificationBell } from "@/components/notification-bell";
+import { NavTabs } from "./nav";
 
 export const metadata: Metadata = { title: "Communicator", robots: { index: false, follow: false } };
 
@@ -20,7 +22,7 @@ export default async function CommunicatorLayout({ children }: { children: React
           { href: "/communicator/admin/audit", label: "Audit log" },
         ]
       : []),
-    { href: "/communicator/security", label: "Security" },
+    { href: "/communicator/profile", label: "Profile" },
   ];
 
   return (
@@ -28,19 +30,17 @@ export default async function CommunicatorLayout({ children }: { children: React
       <SiteHeader
         wide
         right={
-          <div className="flex items-center gap-3">
-            <span className="hidden text-right text-sm leading-tight sm:block">
-              <span className="block font-semibold text-ink">
-                {actor.name}
-                {actor.isAdmin && (
-                  <span className="ml-1.5 rounded bg-ink px-1.5 py-0.5 align-middle text-xs font-bold uppercase tracking-[0.1em] text-white">
-                    Admin
-                  </span>
-                )}
-              </span>
-              <span className="block text-xs text-slate-600">{org?.name ?? "No organisation"}</span>
-            </span>
-            <SignOutButton />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <AccountMenu
+              name={actor.name}
+              subtitle={org?.name ?? "No organisation"}
+              isAdmin={actor.isAdmin}
+              links={[
+                { href: "/communicator/profile", label: "Profile and password" },
+                { href: "/", label: "Verify a message" },
+              ]}
+            />
           </div>
         }
       />
@@ -54,7 +54,7 @@ export default async function CommunicatorLayout({ children }: { children: React
               <ShieldAlert className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
               Your account has no authenticator app yet. Anyone with your password can publish in the party&apos;s name.
             </p>
-            <Link href="/communicator/security" className="shrink-0 font-semibold text-npp-blue underline-offset-4 hover:underline">
+            <Link href="/communicator/profile#authenticator" className="shrink-0 font-semibold text-npp-blue underline-offset-4 hover:underline">
               Set it up now
             </Link>
           </div>

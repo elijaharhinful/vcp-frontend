@@ -3,15 +3,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brush, btn } from "@/components/brand";
+import { WaText } from "@/components/wa-text";
 import { CopyButton } from "@/components/client-bits";
 import { StatusBadge } from "@/components/status-badge";
 import { AUDIT_LABEL, FORMAT_LABEL, LEVEL_LABEL } from "@/lib/enums";
-import { formatDateTime, shareBody, verifyLine } from "@/lib/share";
-import { verifyHost } from "@/lib/site";
+import { approvalLink, formatDateTime, shareBody, verifyLine } from "@/lib/share";
+import { siteOrigin, verifyHost } from "@/lib/site";
 import { ActionError, requireActor } from "@/server/actor";
-import { getCommunicationDetail } from "@/server/comms";
+import { getCommunicationDetail, listApprovers, listRequestedApprovers } from "@/server/comms";
 import { ComposeForm } from "../compose-form";
-import { ApproveButton, PublishButton, PublishedActions, RevokeButton } from "./detail-actions";
+import { ApproveButton, AskForApproval, PublishButton, PublishedActions, RevokeButton } from "./detail-actions";
 
 export const metadata: Metadata = { title: "Communication" };
 
@@ -28,7 +29,8 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
   const { comm, org, authorName, assets, history } = detail;
   const host = verifyHost();
   const text = assets.find((a) => a.format === "TEXT")?.inlineContent ?? shareBody(comm.canonicalContent, comm.id, host);
-  const canApprove = comm.authorId !== actor.id && (actor.isAdmin || actor.commsRole === "HQ");
+  // Loading the page already checked this officer may see it; anyone but the author may approve.
+  const canApprove = comm.authorId !== actor.id;
   const isAuthorOrg = actor.isAdmin || comm.orgId === actor.orgId;
 
   return (
@@ -76,7 +78,7 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
               {comm.status === "PENDING_APPROVAL" &&
                 (canApprove
                   ? "Read it word for word. Approving lets the author publish it under the party's name."
-                  : "A second officer at HQ must approve it before it can be published.")}
+                  : "A second officer must approve it before it can be published.")}
               {comm.status === "APPROVED" && "Approved and ready. Publishing locks the wording and issues the verify ID."}
               {comm.status === "REVOKED" &&
                 "This message has been withdrawn. Its result page now tells everyone not to act on it."}
@@ -102,6 +104,15 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
                 />
               )}
               {comm.status === "PENDING_APPROVAL" && canApprove && <ApproveButton id={comm.id} />}
+              {comm.status === "PENDING_APPROVAL" && !canApprove && isAuthorOrg && (
+                <AskForApproval
+                  id={comm.id}
+                  link={approvalLink(siteOrigin(), comm.id)}
+                  title={comm.title}
+                  approvers={await listApprovers(comm)}
+                  requested={(await listRequestedApprovers(comm.id)).map((r) => r.id)}
+                />
+              )}
               {comm.status === "APPROVED" && isAuthorOrg && <PublishButton id={comm.id} />}
             </div>
 
@@ -127,8 +138,8 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
                   comm.status === "REVOKED" ? "opacity-70" : ""
                 }`}
               >
-                {comm.canonicalContent}
-                {"\n\n"}
+                <WaText text={comm.canonicalContent} />
+                {"\n"}
                 <span className="font-mono text-[13px] font-semibold">
                   {comm.status === "PUBLISHED" || comm.status === "REVOKED"
                     ? verifyLine(comm.id, host)
