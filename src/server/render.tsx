@@ -2,10 +2,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { ImageResponse } from "next/og";
-import { PDFDocument, rgb } from "pdf-lib";
+import { PDFDocument, type PDFFont, type PDFImage, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import type { Communication } from "@/db/domain-schema";
 import { siteOrigin, verifyHost } from "@/lib/site";
+import { type Block, isEmoji, parseMessage, plainText, type Span, twemojiId } from "@/lib/wa-format";
 
 // Assets bundled with the server (listed in next.config outputFileTracingIncludes
 // so they ship with the Vercel function). System fonts do not exist there.
@@ -36,6 +37,142 @@ function truncate(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
+// ---- Formatted text layout shared by the flyer and the PDF ----------------
+// Messages carry WhatsApp markers (*bold*, _italic_ ...). Both renderers lay
+// the words out one by one, because neither satori nor pdf-lib flows mixed
+// styles inline. A "group" is a run of pieces with no space between them
+// (e.g. a bold word and the comma after it), so it never breaks apart.
+
+type Style = Omit<Span, "text">;
+type Piece = { text: string; style: Style } | { emoji: string };
+type Group = Piece[];
+
+const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+function toGroups(spans: Span[]): Group[] {
+  const out: Group[] = [[]];
+  for (const { text, ...style } of spans) {
+    for (const part of text.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        if (out[out.length - 1].length) out.push([]);
+        continue;
+      }
+      const group = out[out.length - 1];
+      let run = "";
+      for (const { segment } of segmenter.segment(part)) {
+        if (isEmoji(segment)) {
+          if (run) group.push({ text: run, style });
+          run = "";
+          group.push({ emoji: segment });
+        } else run += segment;
+      }
+      if (run) group.push({ text: run, style });
+    }
+  }
+  return out.filter((g) => g.length > 0);
+}
+
+// Twemoji pictures, fetched once per emoji and kept in memory. A failed fetch
+// leaves the emoji out rather than failing the whole render.
+const TWEMOJI = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets";
+const emojiCache = new Map<string, Promise<Buffer | null>>();
+
+function loadEmoji(emoji: string, kind: "svg" | "png"): Promise<Buffer | null> {
+  const url = kind === "svg" ? `${TWEMOJI}/svg/${twemojiId(emoji)}.svg` : `${TWEMOJI}/72x72/${twemojiId(emoji)}.png`;
+  let hit = emojiCache.get(url);
+  if (!hit) {
+    hit = fetch(url, { signal: AbortSignal.timeout(5000) })
+      .then(async (r) => (r.ok ? Buffer.from(await r.arrayBuffer()) : null))
+      .catch(() => null);
+    emojiCache.set(url, hit);
+  }
+  return hit;
+}
+
+async function emojiDataUris(blocks: Block[]): Promise<Map<string, string>> {
+  const all = new Set<string>();
+  for (const b of blocks) {
+    const spans = b.kind === "blank" ? [] : b.kind === "code" ? [{ text: b.text, mono: true }] : b.spans;
+    for (const g of toGroups(spans)) for (const p of g) if ("emoji" in p) all.add(p.emoji);
+  }
+  const map = new Map<string, string>();
+  await Promise.all(
+    [...all].map(async (e) => {
+      const svg = await loadEmoji(e, "svg");
+      if (svg) map.set(e, `data:image/svg+xml;base64,${svg.toString("base64")}`);
+    }),
+  );
+  return map;
+}
+
+function FlyerLine({ spans, size, emoji }: { spans: Span[]; size: number; emoji: Map<string, string> }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", flex: 1 }}>
+      {toGroups(spans).map((g, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", marginRight: size * 0.24 }}>
+          {g.map((p, j) =>
+            "emoji" in p ? (
+              emoji.get(p.emoji) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={j} src={emoji.get(p.emoji)} width={size * 1.05} height={size * 1.05} alt="" style={{ margin: `0 ${size * 0.04}px` }} />
+              ) : null
+            ) : (
+              <span
+                key={j}
+                style={{
+                  fontFamily: p.style.mono ? "Geist Mono" : "Geist",
+                  fontWeight: p.style.bold ? 700 : 400,
+                  fontStyle: p.style.italic ? "italic" : "normal",
+                  textDecoration: p.style.strike ? "line-through" : "none",
+                }}
+              >
+                {p.text}
+              </span>
+            ),
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FlyerBody({ blocks, size, emoji }: { blocks: Block[]; size: number; emoji: Map<string, string> }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", fontSize: size, lineHeight: 1.4 }}>
+      {blocks.map((b, i) => {
+        if (b.kind === "blank") return <div key={i} style={{ display: "flex", height: size * 0.7 }} />;
+        if (b.kind === "code")
+          return (
+            <div key={i} style={{ display: "flex", flexDirection: "column" }}>
+              {b.text.split("\n").map((l, j) => (
+                <FlyerLine key={j} spans={[{ text: l || " ", mono: true }]} size={size} emoji={emoji} />
+              ))}
+            </div>
+          );
+        if (b.kind === "bullet" || b.kind === "number")
+          return (
+            <div key={i} style={{ display: "flex", gap: size * 0.35 }}>
+              <span style={{ display: "flex" }}>{b.kind === "bullet" ? "•" : `${b.n}.`}</span>
+              <FlyerLine spans={b.spans} size={size} emoji={emoji} />
+            </div>
+          );
+        if (b.kind === "quote")
+          return (
+            <div key={i} style={{ display: "flex", borderLeft: "6px solid #CBD5E1", paddingLeft: size * 0.4, color: "#334155" }}>
+              <FlyerLine spans={b.spans} size={size} emoji={emoji} />
+            </div>
+          );
+        return (
+          <div key={i} style={{ display: "flex" }}>
+            <FlyerLine spans={b.spans} size={size} emoji={emoji} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // FR-9: square flyer for WhatsApp. The ID appears at the top, at the bottom and
 // inside the QR, so cropping one edge before forwarding does not remove it.
 export async function renderFlyerPng(
@@ -43,10 +180,14 @@ export async function renderFlyerPng(
   issuer: string,
   qrPayload: string,
 ): Promise<Buffer> {
-  const [regular, bold, black, logo] = await Promise.all([
+  const [regular, bold, black, italic, boldItalic, mono, monoBold, logo] = await Promise.all([
     load("Geist-Regular.ttf"),
     load("Geist-Bold.ttf"),
     load("Geist-Black.ttf"),
+    load("Geist-Italic.ttf"),
+    load("Geist-BoldItalic.ttf"),
+    load("GeistMono-Regular.ttf"),
+    load("GeistMono-Bold.ttf"),
     load("npp-logo.png"),
   ]);
   const qr = await QRCode.toDataURL(qrUrl(comm.id, qrPayload), {
@@ -56,8 +197,12 @@ export async function renderFlyerPng(
   });
   const logoSrc = `data:image/png;base64,${logo.toString("base64")}`;
   // The internal title is for communicators only; the flyer carries the wording.
-  const body = truncate(comm.canonicalContent, 700);
-  const bodySize = body.length > 480 ? 31 : body.length > 300 ? 37 : body.length > 160 ? 46 : 56;
+  const blocks = parseMessage(truncate(comm.canonicalContent, 760));
+  const visible = plainText(comm.canonicalContent);
+  // Each line break costs about one short line of room on the square.
+  const weight = visible.length + (visible.match(/\n/g)?.length ?? 0) * 28;
+  const bodySize = weight > 480 ? 31 : weight > 300 ? 37 : weight > 160 ? 46 : 56;
+  const emoji = await emojiDataUris(blocks);
 
   const res = new ImageResponse(
     (
@@ -119,7 +264,7 @@ export async function renderFlyerPng(
           }}
         >
           <div style={{ display: "flex", width: 120, height: 8, background: RED, borderRadius: 4 }} />
-          <div style={{ display: "flex", fontSize: bodySize, lineHeight: 1.4, whiteSpace: "pre-wrap" }}>{body}</div>
+          <FlyerBody blocks={blocks} size={bodySize} emoji={emoji} />
         </div>
         <div
           style={{
@@ -150,33 +295,41 @@ export async function renderFlyerPng(
         { name: "Geist", data: regular, weight: 400, style: "normal" },
         { name: "Geist", data: bold, weight: 700, style: "normal" },
         { name: "Geist", data: black, weight: 900, style: "normal" },
+        { name: "Geist", data: italic, weight: 400, style: "italic" },
+        { name: "Geist", data: boldItalic, weight: 700, style: "italic" },
+        { name: "Geist Mono", data: mono, weight: 400, style: "normal" },
+        { name: "Geist Mono", data: monoBold, weight: 700, style: "normal" },
       ],
     },
   );
   return Buffer.from(await res.arrayBuffer());
 }
 
-// Word-wrap by measured width so long lines never run off the page.
-function wrapToWidth(
-  text: string,
-  maxWidth: number,
-  measure: (s: string) => number,
-): string[] {
-  const out: string[] = [];
-  for (const para of text.split("\n")) {
-    let line = "";
-    for (const word of para.split(/\s+/).filter(Boolean)) {
-      const next = line ? `${line} ${word}` : word;
-      if (measure(next) <= maxWidth) {
-        line = next;
-      } else {
-        if (line) out.push(line);
-        line = word;
-      }
+type PdfFonts = { regular: PDFFont; bold: PDFFont; italic: PDFFont; boldItalic: PDFFont; mono: PDFFont; monoBold: PDFFont };
+
+function pdfFont(f: PdfFonts, s: Style): PDFFont {
+  if (s.mono) return s.bold ? f.monoBold : f.mono;
+  if (s.bold) return s.italic ? f.boldItalic : f.bold;
+  return s.italic ? f.italic : f.regular;
+}
+
+// Lines of one block: word groups wrapped by measured width so nothing runs off the page.
+function wrapGroups(groups: Group[], maxWidth: number, measure: (p: Piece) => number, space: number): Group[][] {
+  const lines: Group[][] = [[]];
+  let width = 0;
+  for (const g of groups) {
+    const w = g.reduce((sum, p) => sum + measure(p), 0);
+    const line = lines[lines.length - 1];
+    const next = line.length ? width + space + w : w;
+    if (line.length && next > maxWidth) {
+      lines.push([g]);
+      width = w;
+    } else {
+      line.push(g);
+      width = next;
     }
-    out.push(line);
   }
-  return out;
+  return lines;
 }
 
 // FR-10: A4 letterhead PDF with the ID, the QR and the verify line.
@@ -190,9 +343,13 @@ export async function renderPdf(
   doc.registerFontkit(fontkit);
   doc.setTitle(`NPP communication ${comm.id}`);
   doc.setAuthor(issuer);
-  const [regBytes, boldBytes, logoBytes] = await Promise.all([
+  const [regBytes, boldBytes, italicBytes, boldItalicBytes, monoBytes, monoBoldBytes, logoBytes] = await Promise.all([
     load("Geist-Regular.ttf"),
     load("Geist-Bold.ttf"),
+    load("Geist-Italic.ttf"),
+    load("Geist-BoldItalic.ttf"),
+    load("GeistMono-Regular.ttf"),
+    load("GeistMono-Bold.ttf"),
     load("npp-logo.png"),
   ]);
   const font = await doc.embedFont(regBytes, { subset: true });
@@ -241,14 +398,93 @@ export async function renderPdf(
   const size = 11.5;
   const lineHeight = 17;
   const footerSpace = 190;
-  for (const line of wrapToWidth(comm.canonicalContent, maxWidth, (s) => font.widthOfTextAtSize(s, size))) {
+  const fonts: PdfFonts = {
+    regular: font,
+    bold,
+    italic: await doc.embedFont(italicBytes, { subset: true }),
+    boldItalic: await doc.embedFont(boldItalicBytes, { subset: true }),
+    mono: await doc.embedFont(monoBytes, { subset: true }),
+    monoBold: await doc.embedFont(monoBoldBytes, { subset: true }),
+  };
+  const blocks = parseMessage(comm.canonicalContent);
+
+  // Emoji are drawn as small Twemoji pictures; the text fonts have no emoji.
+  const emojiImages = new Map<string, PDFImage>();
+  for (const b of blocks) {
+    const spans = b.kind === "blank" ? [] : b.kind === "code" ? [{ text: b.text, mono: true }] : b.spans;
+    for (const g of toGroups(spans))
+      for (const p of g) {
+        if (!("emoji" in p) || emojiImages.has(p.emoji)) continue;
+        const png = await loadEmoji(p.emoji, "png");
+        if (png) emojiImages.set(p.emoji, await doc.embedPng(png));
+      }
+  }
+  const emojiSize = size * 1.15;
+  const measure = (p: Piece) =>
+    "emoji" in p ? (emojiImages.has(p.emoji) ? emojiSize + 1.5 : 0) : pdfFont(fonts, p.style).widthOfTextAtSize(p.text, size);
+  const space = font.widthOfTextAtSize(" ", size);
+
+  const newLine = () => {
+    y -= lineHeight;
     if (y < footerSpace) {
       page = doc.addPage([595.28, 841.89]);
       drawHeader();
       y = height - 132;
     }
-    page.drawText(line, { x: margin, y, size, font, color: ink });
-    y -= lineHeight;
+  };
+  const drawLine = (groups: Group[], x0: number, color = ink) => {
+    let x = x0;
+    groups.forEach((g, gi) => {
+      if (gi > 0) x += space;
+      for (const p of g) {
+        if ("emoji" in p) {
+          const img = emojiImages.get(p.emoji);
+          if (img) page.drawImage(img, { x: x + 0.75, y: y - size * 0.2, width: emojiSize, height: emojiSize });
+        } else {
+          const f = pdfFont(fonts, p.style);
+          page.drawText(p.text, { x, y, size, font: f, color });
+          if (p.style.strike) {
+            const w = f.widthOfTextAtSize(p.text, size);
+            page.drawLine({ start: { x, y: y + size * 0.3 }, end: { x: x + w, y: y + size * 0.3 }, thickness: 0.8, color });
+          }
+        }
+        x += measure(p);
+      }
+    });
+  };
+
+  let first = true;
+  for (const b of blocks) {
+    if (!first) newLine();
+    first = false;
+    if (b.kind === "blank") continue;
+    if (b.kind === "code") {
+      b.text.split("\n").forEach((l, i) => {
+        if (i > 0) newLine();
+        for (const [li, line] of wrapGroups(toGroups([{ text: l, mono: true }]), maxWidth, measure, space).entries()) {
+          if (li > 0) newLine();
+          drawLine(line, margin);
+        }
+      });
+      continue;
+    }
+    let indent = 0;
+    let color = ink;
+    if (b.kind === "bullet" || b.kind === "number") {
+      const marker = b.kind === "bullet" ? "•" : `${b.n}.`;
+      page.drawText(marker, { x: margin + 4, y, size, font, color: ink });
+      indent = Math.max(18, font.widthOfTextAtSize(marker, size) + 12);
+    } else if (b.kind === "quote") {
+      indent = 14;
+      color = muted;
+    }
+    const lines = wrapGroups(toGroups(b.spans), maxWidth - indent, measure, space);
+    lines.forEach((line, li) => {
+      if (li > 0) newLine();
+      if (b.kind === "quote")
+        page.drawRectangle({ x: margin, y: y - 4, width: 2.5, height: lineHeight, color: rgb(0.8, 0.84, 0.88) });
+      drawLine(line, margin + indent, color);
+    });
   }
 
   // Footer with QR on the last page.

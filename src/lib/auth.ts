@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { ORG_LEVELS } from "./enums";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { admin, phoneNumber, twoFactor } from "better-auth/plugins";
@@ -6,7 +7,8 @@ import { db, schema } from "@/db";
 
 // Party level of a communicator. Platform admins have the Better Auth role
 // "admin"; everyone else is "user" and acts within their organization.
-export const COMMS_ROLES = ["HQ", "CONSTITUENCY", "POLLING_STATION"] as const;
+// An officer's role follows the level of their office.
+export const COMMS_ROLES = ORG_LEVELS;
 export type CommsRole = (typeof COMMS_ROLES)[number];
 
 const siteUrl =

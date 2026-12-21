@@ -21,6 +21,10 @@ const TONE: Record<AuditAction, string> = {
   REVOKED: "bg-red-50 text-npp-red",
   ACCOUNT_CREATED: "bg-slate-100 text-ink",
   ACCOUNT_DISABLED: "bg-red-50 text-npp-red",
+  ACCOUNT_RESTORED: "bg-ok-soft text-ok",
+  PASSWORD_RESET: "bg-warn-soft text-ink",
+  ORG_CREATED: "bg-slate-100 text-ink",
+  ORG_UPDATED: "bg-slate-100 text-ink",
 };
 
 function details(m: Record<string, unknown> | null): string {

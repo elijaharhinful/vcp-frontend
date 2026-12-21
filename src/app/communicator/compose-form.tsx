@@ -7,6 +7,8 @@ import { btn, HandNote, inputCls } from "@/components/brand";
 import type { CommFormat } from "@/lib/enums";
 import { cn } from "@/lib/utils";
 import { composeAction } from "./actions";
+import { FormatPreview } from "./format-preview";
+import { MessageEditor } from "./message-editor";
 
 const FORMATS: { id: CommFormat; label: string; hint: string; Icon: typeof Type }[] = [
   { id: "TEXT", label: "Text", hint: "WhatsApp message", Icon: Type },
@@ -112,15 +114,12 @@ export function ComposeForm({
           htmlFor="content"
           hint={`${content.length.toLocaleString()} / 4,000${format === "IMAGE" && content.length > 600 ? " · long for a flyer" : ""}`}
         >
-          <textarea
+          <MessageEditor
             id="content"
-            required
-            rows={11}
             maxLength={4000}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={setContent}
             placeholder="Write it exactly as it should be read."
-            className={`${inputCls} resize-y leading-relaxed`}
           />
         </Field>
 
@@ -161,19 +160,22 @@ export function ComposeForm({
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">As it will appear</p>
           <HandNote className="text-lg">ID added on publish</HandNote>
         </div>
-        <div className="mt-3 rounded-xl bg-[#EFEAE2] p-4">
-          <div className="ml-auto max-w-sm whitespace-pre-wrap break-words rounded-lg rounded-tr-none bg-[#D9FDD3] px-3.5 py-3 text-[14px] leading-relaxed text-[#111B21] shadow-sm">
-            {content || <span className="text-[#54656F]">Your message appears here.</span>}
-            {"\n\n"}
-            <span className="font-mono text-[13px] text-[#3B4A54]">Verify: ············ · {host}</span>
-          </div>
+        <div className="mt-3">
+          <FormatPreview
+            format={format}
+            content={content}
+            host={host}
+            issuer={org.name}
+            jurisdiction={org.jurisdictionLabel}
+          />
         </div>
-        {format !== "TEXT" && (
-          <p className="mt-3 text-sm text-slate-600">
-            The {format === "IMAGE" ? "image flyer" : "PDF letter"} carries the same wording, the party logo, the
-            verify line and a QR code that opens the result page.
-          </p>
-        )}
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+          {format === "TEXT"
+            ? "Sent from your own WhatsApp as a text message. The verify line goes at the end."
+            : format === "IMAGE"
+              ? "A square image for WhatsApp. The ID sits at the top, at the bottom and inside the QR code, so cropping one edge does not remove it. You also get the same wording as an A4 PDF."
+              : "An A4 letter on party letterhead. Long messages carry on to a second page; the verify line and QR code close the last page. You also get a square image of it for WhatsApp."}
+        </p>
       </aside>
     </div>
   );

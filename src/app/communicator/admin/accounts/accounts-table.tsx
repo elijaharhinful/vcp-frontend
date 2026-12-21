@@ -1,9 +1,10 @@
 "use client";
 
-import { Ban, Download, Loader2, MoreHorizontal, Plus, ShieldCheck, ShieldOff, X } from "lucide-react";
+import { Ban, Download, KeyRound, Loader2, MoreHorizontal, Plus, RotateCcw, ShieldCheck, ShieldOff, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { btn, inputCls } from "@/components/brand";
+import { PasswordInput } from "@/components/password-input";
 import { FacetFilter, Pagination, ResetFilters, SearchBox, SortHeader, ViewOptions } from "@/components/data-table/controls";
 import { DataTable, downloadCsv, useTablePrefs, type Column } from "@/components/data-table/data-table";
 import { Popover } from "@/components/data-table/popover";
@@ -11,13 +12,13 @@ import { useTableUrl } from "@/components/data-table/use-table-url";
 import { LEVEL_LABEL, type OrgLevel } from "@/lib/enums";
 import { formatDateTime, formatShortDate as formatDate } from "@/lib/share";
 import type { listAccounts } from "@/server/accounts";
-import { createAccountAction, revokeAccountAction } from "../../actions";
+import { createAccountAction, restoreAccountAction, revokeAccountAction, setAccountPasswordAction } from "../../actions";
 
 type Data = Awaited<ReturnType<typeof listAccounts>>;
 type Row = Data["rows"][number];
 type Org = { value: string; label: string; level: OrgLevel };
 
-const ROLE_LABEL: Record<string, string> = { HQ: "HQ officer", CONSTITUENCY: "Constituency", POLLING_STATION: "Polling station" };
+const ROLE_LABEL: Record<string, string> = { ...LEVEL_LABEL, HQ: "HQ officer" };
 
 export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[]; selfId: string }) {
   const url = useTableUrl();
@@ -83,7 +84,7 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
       hideable: false,
       headClassName: "sr-only",
       className: "w-12 text-right",
-      cell: (r) => (r.banned || r.id === selfId ? null : <RevokeMenu row={r} />),
+      cell: (r) => (r.id === selfId ? null : r.banned ? <RestoreMenu row={r} /> : <RevokeMenu row={r} />),
     },
   ];
   const prefs = useTablePrefs("accounts", columns);
@@ -167,7 +168,7 @@ export function AccountsTable({ data, orgs, selfId }: { data: Data; orgs: Org[];
 }
 
 function RevokeMenu({ row }: { row: Row }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"revoke" | "password" | null>(null);
   return (
     <>
       <Popover
@@ -177,21 +178,118 @@ function RevokeMenu({ row }: { row: Row }) {
         trigger={<MoreHorizontal className="h-4 w-4" />}
       >
         {(close) => (
-          <button
-            type="button"
-            role="menuitem"
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-npp-red hover:bg-red-50"
-            onClick={() => {
-              close();
-              setOpen(true);
-            }}
-          >
-            <Ban className="h-4 w-4" aria-hidden="true" /> Revoke account
-          </button>
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-ink hover:bg-slate-100"
+              onClick={() => {
+                close();
+                setOpen("password");
+              }}
+            >
+              <KeyRound className="h-4 w-4" aria-hidden="true" /> Set new password
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-npp-red hover:bg-red-50"
+              onClick={() => {
+                close();
+                setOpen("revoke");
+              }}
+            >
+              <Ban className="h-4 w-4" aria-hidden="true" /> Revoke account
+            </button>
+          </>
         )}
       </Popover>
-      {open && <RevokeDialog row={row} onClose={() => setOpen(false)} />}
+      {open === "revoke" && <RevokeDialog row={row} onClose={() => setOpen(null)} />}
+      {open === "password" && <PasswordDialog row={row} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+function PasswordDialog({ row, onClose }: { row: Row; onClose: () => void }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const titleId = `pw-title-${row.id}`;
+
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !pending) e.currentTarget.close();
+      }}
+      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-left text-ink shadow-xl backdrop:bg-ink/50"
+    >
+      <form
+        className="p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const pw = String(new FormData(e.currentTarget).get("newPassword") ?? "");
+          setError(null);
+          start(async () => {
+            const res = await setAccountPasswordAction(row.id, pw);
+            if (!res.ok) return setError(res.error);
+            setDone(true);
+          });
+        }}
+      >
+        <h2 id={titleId} className="text-xl font-black uppercase tracking-tight">
+          New password for {row.name}
+        </h2>
+        {done ? (
+          <p className="mt-3 text-[15px] leading-relaxed text-slate-600" role="status">
+            Done. They were signed out everywhere and can sign in with the new password. Tell them in person or by
+            phone, and ask them to change it on their Profile page.
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+              For an officer who forgot theirs. It signs them out on every device.
+            </p>
+            <label htmlFor={`pw-new-${row.id}`} className="mt-5 block text-sm font-medium text-ink">
+              New password (at least 10 characters)
+            </label>
+            <PasswordInput
+              id={`pw-new-${row.id}`}
+              name="newPassword"
+              required
+              minLength={10}
+              autoComplete="new-password"
+              wrapperClassName="mt-1.5"
+              className={inputCls}
+            />
+            {error && (
+              <p role="alert" className="mt-3 text-sm font-medium text-npp-red">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={(e) => e.currentTarget.closest("dialog")?.close()}
+            className={btn.outline}
+          >
+            {done ? "Close" : "Cancel"}
+          </button>
+          {!done && (
+            <button type="submit" disabled={pending} className={btn.primary}>
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />} Set password
+            </button>
+          )}
+        </div>
+      </form>
+    </dialog>
   );
 }
 
@@ -296,6 +394,101 @@ function RevokeDialog({ row, onClose }: { row: Row; onClose: () => void }) {
   );
 }
 
+function RestoreMenu({ row }: { row: Row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Popover
+        align="end"
+        label={`Actions for ${row.name}`}
+        triggerClassName="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink"
+        trigger={<MoreHorizontal className="h-4 w-4" />}
+      >
+        {(close) => (
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[14px] text-ink hover:bg-slate-100"
+            onClick={() => {
+              close();
+              setOpen(true);
+            }}
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" /> Restore account
+          </button>
+        )}
+      </Popover>
+      {open && <RestoreDialog row={row} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function RestoreDialog({ row, onClose }: { row: Row; onClose: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const titleId = `restore-title-${row.id}`;
+
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !pending) e.currentTarget.close();
+      }}
+      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-left text-ink shadow-xl backdrop:bg-ink/50"
+    >
+      <form
+        className="p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const dialog = e.currentTarget.closest("dialog");
+          setError(null);
+          start(async () => {
+            const res = await restoreAccountAction(row.id);
+            if (!res.ok) return setError(res.error);
+            dialog?.close();
+            router.refresh();
+          });
+        }}
+      >
+        <h2 id={titleId} className="text-xl font-black uppercase tracking-tight">
+          Restore {row.name}?
+        </h2>
+        <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
+          They can sign in again with their old password and publish for{" "}
+          <span className="font-semibold text-ink">{row.orgName ?? "their organisation"}</span>.
+        </p>
+        <p className="mt-3 text-[15px] leading-relaxed text-slate-600">
+          Messages withdrawn when the account was revoked stay withdrawn, so anyone who already checked them is not
+          misled. Issue them again if they still stand.
+        </p>
+        {error && (
+          <p role="alert" className="mt-4 text-sm font-medium text-npp-red">
+            {error}
+          </p>
+        )}
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={(e) => e.currentTarget.closest("dialog")?.close()}
+            className={btn.outline}
+          >
+            Cancel
+          </button>
+          <button type="submit" disabled={pending} className={btn.primary}>
+            {pending && <Loader2 className="h-4 w-4 animate-spin" />} Restore account
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 function CreateAccount({ orgs, onDone }: { orgs: Org[]; onDone: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -345,7 +538,7 @@ function CreateAccount({ orgs, onDone }: { orgs: Org[]; onDone: () => void }) {
         </select>
       </Labeled>
       <Labeled label="Temporary password" id="acc-pw">
-        <input id="acc-pw" name="password" required minLength={10} autoComplete="new-password" className={inputCls} />
+        <PasswordInput id="acc-pw" name="password" required minLength={10} autoComplete="new-password" className={inputCls} />
       </Labeled>
       <label className="flex items-center gap-2 self-end pb-3 text-sm text-ink">
         <input type="checkbox" name="isAdmin" className="h-4 w-4 accent-npp-blue" /> Admin (can manage accounts)

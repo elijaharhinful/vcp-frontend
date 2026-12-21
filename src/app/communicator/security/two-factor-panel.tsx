@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { useState } from "react";
 import { btn, inputCls } from "@/components/brand";
+import { PasswordInput } from "@/components/password-input";
 import { CopyButton } from "@/components/client-bits";
 import { authClient } from "@/lib/auth-client";
 
@@ -55,14 +56,14 @@ export function TwoFactorPanel({ enabled }: { enabled: boolean }) {
         <label htmlFor="pw" className="mt-4 block text-sm font-medium text-ink">
           Confirm your password
         </label>
-        <input
+        <PasswordInput
           id="pw"
-          type="password"
           required
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className={`${inputCls} mt-1.5 max-w-sm`}
+          wrapperClassName="mt-1.5 max-w-sm"
+          className={inputCls}
         />
         {error && (
           <p role="alert" className="mt-2 text-sm font-medium text-npp-red">

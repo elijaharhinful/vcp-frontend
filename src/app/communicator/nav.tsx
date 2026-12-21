@@ -1,18 +1,14 @@
 "use client";
 
-import { LogOut } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { btn } from "@/components/brand";
-import { authClient } from "@/lib/auth-client";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 export function NavTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
   const path = usePathname();
   const isActive = (href: string) =>
     href === "/communicator"
-      ? path === "/communicator" || /^\/communicator\/(new|[A-Za-z0-9]{6,24})(\/|$)/.test(path)
+      ? path === "/communicator" || /^\/communicator\/(new|[A-Za-z0-9]{12})(\/|$)/.test(path)
       : path.startsWith(href);
   return (
     <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 md:px-8" aria-label="Communicator">
@@ -32,25 +28,5 @@ export function NavTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
         </Link>
       ))}
     </nav>
-  );
-}
-
-export function SignOutButton() {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        await authClient.signOut();
-        router.replace("/login");
-        router.refresh();
-      }}
-      className={`${btn.ghost} -mr-3 text-slate-600`}
-    >
-      <LogOut className="h-4 w-4" aria-hidden="true" /> {busy ? "Signing out" : "Sign out"}
-    </button>
   );
 }
