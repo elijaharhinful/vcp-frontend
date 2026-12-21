@@ -102,11 +102,22 @@ export function NotificationBell() {
   }
 
   function markAllRead() {
-    setData((d) => (d ? { ...d, updates: d.updates.map((u) => ({ ...u, unread: false })), unread: 0 } : d));
+    setData((d) =>
+      d
+        ? {
+            ...d,
+            todos: d.todos.map((t) => ({ ...t, unread: false })),
+            todoUnread: 0,
+            updates: d.updates.map((u) => ({ ...u, unread: false })),
+            unread: 0,
+          }
+        : d,
+    );
     void post({ all: true });
   }
 
-  const count = (data?.todoCount ?? 0) + (data?.unread ?? 0);
+  // The badge counts what is new; to-dos stay listed until they are done.
+  const count = (data?.todoUnread ?? 0) + (data?.unread ?? 0);
   const label = count === 0 ? "Notifications" : `Notifications, ${count} new`;
   const close = () => setOpenAt(null);
 
@@ -152,7 +163,7 @@ export function NotificationBell() {
             <button
               type="button"
               onClick={markAllRead}
-              disabled={!data?.unread}
+              disabled={count === 0}
               className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-npp-blue transition-colors duration-150 hover:bg-npp-blue/5 disabled:pointer-events-none disabled:text-slate-400"
             >
               <CheckCheck className="h-4 w-4" aria-hidden="true" /> Mark all as read
@@ -187,7 +198,7 @@ export function NotificationBell() {
                             onClick={close}
                             className="flex gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
                           >
-                            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gh-gold" aria-hidden="true" />
+                            <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", t.unread ? "bg-gh-gold" : "bg-slate-300")} aria-hidden="true" />
                             <span className="min-w-0 flex-1 text-sm leading-snug">
                               <span className="block font-medium text-ink">
                                 {t.kind === "approve" ? "Approve" : "Publish"}: {t.title}

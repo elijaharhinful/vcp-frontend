@@ -12,7 +12,7 @@ import { siteOrigin, verifyHost } from "@/lib/site";
 import { ActionError, requireActor } from "@/server/actor";
 import { getCommunicationDetail, listApprovers, listRequestedApprovers } from "@/server/comms";
 import { ComposeForm } from "../compose-form";
-import { ApproveButton, AskForApproval, PublishButton, PublishedActions, RevokeButton } from "./detail-actions";
+import { ApproveButton, AskForApproval, DeleteDraftButton, PublishButton, PublishedActions, RevokeButton } from "./detail-actions";
 
 export const metadata: Metadata = { title: "Communication" };
 
@@ -51,6 +51,7 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
             org={org}
             initial={{ id: comm.id, title: comm.title, format: comm.format, content: comm.canonicalContent }}
           />
+          <DeleteDraftButton id={comm.id} />
         </>
       ) : (
         <div className="mt-3 grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
@@ -114,6 +115,9 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
                 />
               )}
               {comm.status === "APPROVED" && isAuthorOrg && <PublishButton id={comm.id} />}
+              {(comm.status === "PENDING_APPROVAL" || comm.status === "APPROVED") && isAuthorOrg && (
+                <DeleteDraftButton id={comm.id} label="Delete, it was never published" />
+              )}
             </div>
 
             <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">

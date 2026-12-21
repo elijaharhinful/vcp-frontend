@@ -14,6 +14,8 @@ export type NotificationTodo = {
   at: string;
   /** The author picked this officer to approve it. */
   asked: boolean;
+  /** Arrived after the last "mark all as read". It stays listed until done. */
+  unread: boolean;
 };
 export type NotificationUpdate = {
   key: string;
@@ -25,7 +27,14 @@ export type NotificationUpdate = {
   unread: boolean;
   reason: string | null;
 };
-export type Notifications = { todos: NotificationTodo[]; todoCount: number; updates: NotificationUpdate[]; unread: number };
+export type Notifications = {
+  todos: NotificationTodo[];
+  todoCount: number;
+  /** To-dos that arrived since the last "mark all as read". */
+  todoUnread: number;
+  updates: NotificationUpdate[];
+  unread: number;
+};
 
 const author = alias(user, "author");
 const actorUser = alias(user, "actor_user");
@@ -39,6 +48,13 @@ function approvableWhere(actor: Actor): SQL | undefined {
   return and(base, sql`${communications.orgId} in ${branchOf(actor.memberOrgIds)}`);
 }
 
+/** When a message entered its current step: submitted (to approve) or approved (to publish). */
+const since = (action: "SUBMITTED" | "APPROVED") =>
+  // Columns are written out in full: a bare "id" here would mean the audit row's id.
+  sql<Date>`coalesce((select max(a.timestamp) from audit_log_entries a where a.communication_id = "communications"."id" and a.action = ${action}), "communications"."created_at")`.mapWith(
+    auditLog.timestamp,
+  );
+
 const askedMe = (actor: Actor) =>
   and(eq(approvalRequests.communicationId, communications.id), eq(approvalRequests.userId, actor.id));
 
@@ -46,14 +62,21 @@ export async function getNotifications(actor: Actor): Promise<Notifications> {
   const approvable = approvableWhere(actor);
   const publishable = and(eq(communications.status, "APPROVED"), eq(communications.authorId, actor.id));
 
-  const [approveRows, approveTotal, publishRows, updateRows, seen, readRows] = await Promise.all([
+  const seen = await db
+    .select({ seenAt: notificationReads.seenAt })
+    .from(notificationReads)
+    .where(eq(notificationReads.userId, actor.id))
+    .then((r) => r[0]?.seenAt ?? null);
+  const newSince = (action: "SUBMITTED" | "APPROVED") => (seen ? sql`${since(action)} > ${seen}` : undefined);
+
+  const [approveRows, approveTotal, approveNew, publishRows, updateRows, readRows] = await Promise.all([
     approvable
       ? db
           .select({
             id: communications.id,
             title: communications.title,
             who: author.name,
-            at: communications.createdAt,
+            at: since("SUBMITTED"),
             asked: isNotNull(approvalRequests.userId),
           })
           .from(communications)
@@ -66,8 +89,15 @@ export async function getNotifications(actor: Actor): Promise<Notifications> {
     approvable
       ? db.select({ n: count() }).from(communications).where(approvable).then((r) => r[0]?.n ?? 0)
       : Promise.resolve(0),
+    approvable
+      ? db
+          .select({ n: count() })
+          .from(communications)
+          .where(and(approvable, newSince("SUBMITTED")))
+          .then((r) => r[0]?.n ?? 0)
+      : Promise.resolve(0),
     db
-      .select({ id: communications.id, title: communications.title, at: communications.createdAt })
+      .select({ id: communications.id, title: communications.title, at: since("APPROVED") })
       .from(communications)
       .where(publishable)
       .orderBy(desc(communications.createdAt))
@@ -96,11 +126,6 @@ export async function getNotifications(actor: Actor): Promise<Notifications> {
       .orderBy(desc(auditLog.timestamp))
       .limit(15),
     db
-      .select({ seenAt: notificationReads.seenAt })
-      .from(notificationReads)
-      .where(eq(notificationReads.userId, actor.id))
-      .then((r) => r[0]?.seenAt ?? null),
-    db
       .select({ auditId: notificationItemsRead.auditId })
       .from(notificationItemsRead)
       .where(eq(notificationItemsRead.userId, actor.id)),
@@ -125,12 +150,22 @@ export async function getNotifications(actor: Actor): Promise<Notifications> {
       who: r.who,
       at: r.at.toISOString(),
       asked: Boolean(r.asked),
+      unread: !seen || r.at > seen,
     })),
-    ...publishRows.map((r) => ({ id: r.id, title: r.title, kind: "publish" as const, who: null, at: r.at.toISOString(), asked: false })),
+    ...publishRows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      kind: "publish" as const,
+      who: null,
+      at: r.at.toISOString(),
+      asked: false,
+      unread: !seen || r.at > seen,
+    })),
   ];
   return {
     todos,
     todoCount: approveTotal + publishRows.length,
+    todoUnread: approveNew + todos.filter((t) => t.kind === "publish" && t.unread).length,
     updates,
     unread: updates.filter((u) => u.unread).length,
   };

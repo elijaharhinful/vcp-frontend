@@ -17,7 +17,7 @@ import {
   switchOffice,
   updateOrganization,
 } from "@/server/accounts";
-import { approve, createDraft, publish, requestApprovers, revoke, submitForApproval, updateDraft } from "@/server/comms";
+import { approve, createDraft, deleteDraft, publish, requestApprovers, revoke, submitForApproval, updateDraft } from "@/server/comms";
 
 export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -177,4 +177,10 @@ export async function removeMembershipAction(accountId: string, orgId: string) {
 
 export async function switchOfficeAction(orgId: string) {
   return run((actor) => switchOffice(actor, orgId));
+}
+export async function deleteDraftAction(id: string) {
+  return run(async (actor) => {
+    await deleteDraft(actor, id);
+    return null;
+  });
 }

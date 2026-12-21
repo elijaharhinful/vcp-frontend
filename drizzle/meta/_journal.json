@@ -43,6 +43,13 @@
       "when": 1797850483218,
       "tag": "0005_blue_garia",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797852120119,
+      "tag": "0006_nosy_colonel_america",
+      "breakpoints": true
     }
   ]
 }

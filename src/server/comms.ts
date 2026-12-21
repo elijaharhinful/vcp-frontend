@@ -329,6 +329,29 @@ export async function requestApprovers(actor: Actor, id: string, userIds: string
   return picked.length;
 }
 
+/**
+ * Delete a message that was never published. Drafts, pending and approved
+ * messages were never public, so nothing outside can point at them. Published
+ * ones are revoked instead, so their result page can say why. The audit trail
+ * keeps its entries (it has no hard link to the message).
+ */
+export async function deleteDraft(actor: Actor, id: string): Promise<void> {
+  const comm = await getScoped(id, actor);
+  const unpublished: CommStatus[] = ["DRAFT", "PENDING_APPROVAL", "APPROVED"];
+  assertStatus(comm, unpublished, "delete");
+  const gone = await db
+    .delete(communications)
+    .where(and(eq(communications.id, id), inArray(communications.status, unpublished)))
+    .returning({ id: communications.id });
+  if (!gone.length) throw new ActionError("It was published a moment ago. Revoke it instead.");
+  await logAudit({
+    action: "DRAFT_DELETED",
+    actorId: actor.id,
+    communicationId: id,
+    metadata: { title: comm.title, status: comm.status },
+  });
+}
+
 export async function approve(actor: Actor, id: string): Promise<void> {
   const comm = await getScoped(id, actor, "view");
   assertStatus(comm, ["PENDING_APPROVAL"], "approve");
