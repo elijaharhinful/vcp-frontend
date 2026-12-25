@@ -388,7 +388,7 @@ function RowMenu({ row, host }: { row: CommunicationRow; host: string }) {
           {row.status === "PUBLISHED" && (
             <>
               <a
-                href={whatsappUrl(`Check this NPP notice is genuine: ${verifyLine(row.id, host)}`)}
+                href={whatsappUrl(`Check this NPP notice is genuine.\n${verifyLine(row.id, host)}`)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={item}

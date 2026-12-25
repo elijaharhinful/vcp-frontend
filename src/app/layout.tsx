@@ -13,7 +13,7 @@ const caveatBrush = Caveat_Brush({
 });
 
 const description =
-  "Check whether a message claiming to be from the New Patriotic Party is genuine. Type the 12-character ID from its last line.";
+  "Check whether a message claiming to be from the New Patriotic Party is genuine. Tap its verify link or type its 12-character ID.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),

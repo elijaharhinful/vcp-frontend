@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { switchOfficeAction } from "@/app/communicator/actions";
+import { useInstallMode } from "@/components/install-app";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,7 @@ export function AccountMenu({
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === path;
   const setOpen = (next: boolean) => setOpenAt(next ? path : null);
+  const installMode = useInstallMode();
   const [busy, setBusy] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
 
@@ -178,6 +180,11 @@ export function AccountMenu({
                 {l.label}
               </Link>
             ))}
+            {installMode !== "none" && (
+              <Link href="/#install" role="menuitem" className={itemCls} onClick={() => setOpen(false)}>
+                Install the app
+              </Link>
+            )}
             <button type="button" role="menuitem" disabled={busy} onClick={signOut} className={cn(itemCls, "text-npp-red")}>
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {busy ? "Signing out" : "Sign out"}

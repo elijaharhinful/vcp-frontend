@@ -171,7 +171,7 @@ export function ComposeForm({
         </div>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
           {format === "TEXT"
-            ? "Sent from your own WhatsApp as a text message. The verify line goes at the end."
+            ? "Sent from your own WhatsApp as a text message. The ID and a tap-to-check link go at the end."
             : format === "IMAGE"
               ? "A square image for WhatsApp. The ID sits at the top, at the bottom and inside the QR code, so cropping one edge does not remove it. You also get the same wording as an A4 PDF."
               : "An A4 letter on party letterhead. Long messages carry on to a second page; the verify line and QR code close the last page. You also get a square image of it for WhatsApp."}

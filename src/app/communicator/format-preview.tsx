@@ -2,6 +2,7 @@ import Image from "next/image";
 import { QrCode } from "lucide-react";
 import { WaText } from "@/components/wa-text";
 import type { CommFormat } from "@/lib/enums";
+import { verifyLine } from "@/lib/share";
 import { plainText } from "@/lib/wa-format";
 
 const DOTS = "············";
@@ -141,10 +142,10 @@ export function FormatPreview({
                 Verify: {DOTS}
               </p>
               <p className="text-npp-blue" style={{ fontSize: pt(11) }}>
-                {host}
+                {host}/verify/{DOTS}
               </p>
               <p className="text-slate-600" style={{ fontSize: pt(9.5), marginTop: pt(6) }}>
-                Scan the code or type the ID. No match means it is not genuine.
+                Tap the link, scan the code or type the ID. No match means it is not genuine.
               </p>
             </div>
             <span className="flex shrink-0 items-center justify-center text-ink" style={{ width: pt(96), height: pt(96) }}>
@@ -158,11 +159,9 @@ export function FormatPreview({
 
   return (
     <div className="rounded-xl bg-[#EFEAE2] p-4">
-      <div className="ml-auto max-w-sm break-words rounded-lg rounded-tr-none bg-[#D9FDD3] px-3.5 py-3 text-[14px] leading-relaxed text-[#111B21] shadow-sm">
+      <div className="ml-auto max-w-sm [overflow-wrap:anywhere] rounded-lg rounded-tr-none bg-[#D9FDD3] px-3.5 py-3 text-[14px] leading-relaxed text-[#111B21] shadow-sm">
         {content ? <WaText text={content} /> : <span className="text-[#54656F]">Your message appears here.</span>}
-        <p className="mt-[1lh] font-mono text-[13px] text-[#3B4A54]">
-          Verify: {DOTS} · {host}
-        </p>
+        <p className="mt-[1lh] whitespace-pre-line text-[#3B4A54]">{verifyLine(DOTS, host)}</p>
       </div>
     </div>
   );

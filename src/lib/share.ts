@@ -1,8 +1,18 @@
 // Client-safe helpers for the click-to-share flow. The app never sends
 // anything itself: it opens the officer's own WhatsApp with the text filled in.
 
+/** The public result page for one message, as a full link WhatsApp turns blue. */
+export function verifyUrl(id: string, host: string): string {
+  const scheme = /^(localhost|127\.|192\.168\.)/.test(host) ? "http" : "https";
+  return `${scheme}://${host}/verify/${id}`;
+}
+
+/**
+ * Fixed ending of every shared message. The ID keeps its own line because
+ * screenshots kill links: people must still be able to type it.
+ */
 export function verifyLine(id: string, host: string): string {
-  return `Verify: ${id} · ${host}`;
+  return `Verify: ${id}\nTap to check: ${verifyUrl(id, host)}`;
 }
 
 export function shareBody(canonicalContent: string, id: string, host: string): string {

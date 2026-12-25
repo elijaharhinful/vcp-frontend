@@ -37,7 +37,7 @@ export default async function OgImage() {
           </div>
           <div style={{ marginTop: 22, width: 300, height: 10, borderRadius: 6, background: "#E40014" }} />
           <div style={{ marginTop: "auto", fontFamily: "Geist", fontSize: 28, color: "#475569" }}>
-            Type the 12-character ID from the last line of the message.
+            Open the link or type the 12-character ID to find out.
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import type { MetadataRoute } from "next";
 // to the home screen and run it standalone. Colors match the NPP brand palette.
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "NPP Verified Communications",
     short_name: "NPP Verify",
     description:
