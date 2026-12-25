@@ -76,6 +76,11 @@ public, no-login verification portal and the signed-in communicator/admin app. R
   because the admin plugin endpoints only accept an admin caller.
 - The internal title is for communicators only. Public pages, flyers and PDFs show the wording.
 - Distribution is click-to-share only (`https://wa.me/?text=...`). No WhatsApp Business API.
+- Shared text ends with `Verify: <id>` and, on the next line, a direct `/verify/<id>` link
+  (`verifyLine` in `src/lib/share.ts`). Keep the typed ID: screenshots kill links. The share card
+  (Open Graph) of a result page must never state the result, because WhatsApp keeps it for good.
+- Installable on phones: `src/app/manifest.ts`, `src/app/apple-icon.png`, and the install section in
+  `src/components/install-app.tsx`. No service worker on purpose: a stale "genuine" is worse than none.
 - The verify line and QR origin come from `NEXT_PUBLIC_SITE_URL` (`src/lib/site.ts`): a custom
   domain later is one env change.
 

@@ -28,7 +28,8 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
   }
   const { comm, org, authorName, assets, history } = detail;
   const host = verifyHost();
-  const text = assets.find((a) => a.format === "TEXT")?.inlineContent ?? shareBody(comm.canonicalContent, comm.id, host);
+  // Built fresh, not read from the stored copy, so older messages also get the link.
+  const text = shareBody(comm.canonicalContent, comm.id, host);
   // Loading the page already checked this officer may see it; anyone but the author may approve.
   const canApprove = comm.authorId !== actor.id;
   const isAuthorOrg = actor.isAdmin || comm.orgId === actor.orgId;
@@ -54,7 +55,7 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
           <DeleteDraftButton id={comm.id} />
         </>
       ) : (
-        <div className="mt-3 grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
+        <div className="mt-3 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
           <div>
             {comm.status === "PUBLISHED" ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-1 text-xs font-semibold text-ok">
@@ -75,7 +76,7 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
             <Brush className="mt-2 w-40" />
             <p className="mt-5 text-[15px] leading-relaxed text-slate-600">
               {comm.status === "PUBLISHED" &&
-                "Anyone can now check this ID. Share the text exactly as shown, including the last line."}
+                "Anyone can now check this ID. Share the text exactly as shown, including the ID and link at the end."}
               {comm.status === "PENDING_APPROVAL" &&
                 (canApprove
                   ? "Read it word for word. Approving lets the author publish it under the party's name."
@@ -88,7 +89,7 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
             {(comm.status === "PUBLISHED" || comm.status === "REVOKED") && (
               <div className="mt-6 rounded-lg border border-slate-200 bg-white px-4 py-3">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Verify ID</p>
-                <div className="mt-1 flex items-center justify-between gap-3">
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <p className="font-mono text-3xl font-semibold tracking-[0.06em] text-ink">{comm.id}</p>
                   <CopyButton text={comm.id} className={btn.small} label="Copy ID" />
                 </div>
@@ -138,16 +139,17 @@ export default async function CommunicationPage({ params }: { params: Promise<{ 
             </p>
             <div className="mt-3 rounded-xl bg-[#EFEAE2] p-4 sm:p-5">
               <div
-                className={`ml-auto max-w-md whitespace-pre-wrap break-words rounded-lg rounded-tr-none bg-[#D9FDD3] px-3.5 py-3 text-[14px] leading-relaxed text-[#111B21] shadow-sm ${
+                className={`ml-auto max-w-md whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg rounded-tr-none bg-[#D9FDD3] px-3.5 py-3 text-[14px] leading-relaxed text-[#111B21] shadow-sm ${
                   comm.status === "REVOKED" ? "opacity-70" : ""
                 }`}
               >
                 <WaText text={comm.canonicalContent} />
                 {"\n"}
-                <span className="font-mono text-[13px] font-semibold">
-                  {comm.status === "PUBLISHED" || comm.status === "REVOKED"
-                    ? verifyLine(comm.id, host)
-                    : `Verify: ············ · ${host}`}
+                <span className="font-semibold">
+                  {verifyLine(
+                    comm.status === "PUBLISHED" || comm.status === "REVOKED" ? comm.id : "············",
+                    host,
+                  )}
                 </span>
               </div>
             </div>

@@ -81,6 +81,10 @@ try {
   await page.type("#vid", "Verify: ZZZZZZZZZZZZ · whatever");
   await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("form button[type=submit]")]);
   ok("pasted verify line routes to result", page.url().endsWith("/verify/ZZZZZZZZZZZZ"));
+  await page.goto(BASE, { waitUntil: "networkidle0" });
+  await page.type("#vid", "Verify: YYYYYYYYYYYYTap to check: https://not-the-party.example/verify/YYYYYYYYYYYY");
+  await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("form button[type=submit]")]);
+  ok("pasted link is checked on this site", page.url() === `${BASE}/verify/YYYYYYYYYYYY`, page.url());
   ok("unknown ID shows NO RECORD", (await text()).toUpperCase().includes("NO RECORD"));
   await shot("e2e-02-notfound");
 
@@ -123,6 +127,8 @@ try {
     "The polling station executive elections earlier scheduled for 21 March have been moved to Saturday, 28 March 2026. All aspirants should report to the constituency office by 9am.";
   const textId = await compose(`Elections moved ${RUN}`, "TEXT", body);
   ok("TEXT published", (await text()).toUpperCase().includes("READY TO SHARE"), textId);
+  const shared = new URL(await page.$eval('a[href^="https://wa.me/"]', (a) => a.href)).searchParams.get("text");
+  ok("shared text ends with ID and link", shared.includes(`\nVerify: ${textId}\n`) && shared.endsWith(`/verify/${textId}`), shared.split("\n").pop());
   await shot("e2e-05-published");
   const imgId = await compose(`Flyer ${RUN}`, "IMAGE", body);
   ok("IMAGE published", (await text()).toUpperCase().includes("READY TO SHARE"), imgId);
@@ -141,6 +147,8 @@ try {
   const vt = await text();
   ok("public VERIFIED", vt.toUpperCase().includes("VERIFIED GENUINE") && vt.includes("Weija"));
   ok("internal title hidden publicly", !vt.includes(`Elections moved ${RUN}`));
+  const card = await page.$eval('meta[property="og:title"]', (m) => m.content);
+  ok("share card does not claim a result", !/verified|genuine/i.test(card), card);
   await shot("e2e-06-verified");
   await page.goto(`${BASE}/verify/${draftId}`, { waitUntil: "networkidle0" });
   ok("draft is not public", (await text()).toUpperCase().includes("NO RECORD"));

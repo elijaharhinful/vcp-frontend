@@ -2,9 +2,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { ImageResponse } from "next/og";
-import { PDFDocument, type PDFFont, type PDFImage, rgb } from "pdf-lib";
+import { PDFDocument, type PDFFont, type PDFImage, PDFString, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import type { Communication } from "@/db/domain-schema";
+import { shareBody, verifyUrl } from "@/lib/share";
 import { siteOrigin, verifyHost } from "@/lib/site";
 import { type Block, isEmoji, parseMessage, plainText, type Span, twemojiId } from "@/lib/wa-format";
 
@@ -17,13 +18,9 @@ const INK = "#0F172B";
 const BLUE = "#193CB8";
 const RED = "#E40014";
 
-// FR-8: the fixed last line recipients learn to look for.
-export function verifyLine(id: string): string {
-  return `Verify: ${id} · ${verifyHost()}`;
-}
-
+// FR-8: the wording plus the fixed ending recipients learn to look for.
 export function shareText(comm: Pick<Communication, "id" | "canonicalContent">): string {
-  return `${comm.canonicalContent}\n\n${verifyLine(comm.id)}`;
+  return shareBody(comm.canonicalContent, comm.id, verifyHost());
 }
 
 // The QR opens the result page and carries the signed payload (?p=) so a
@@ -496,8 +493,24 @@ export async function renderPdf(
   });
   page.drawImage(qrImage, { x: width - margin - 120, y: 36, width: 120, height: 120 });
   page.drawText(`Verify: ${comm.id}`, { x: margin, y: 128, size: 14, font: bold, color: ink });
-  page.drawText(verifyHost(), { x: margin, y: 110, size: 11, font, color: blue });
-  page.drawText("Scan the code or type the ID. No match means it is not genuine.", {
+  const linkText = `${verifyHost()}/verify/${comm.id}`;
+  page.drawText(linkText, { x: margin, y: 110, size: 11, font, color: blue });
+  // Both the printed address and the QR open the result page when tapped.
+  const addLink = (x1: number, y1: number, x2: number, y2: number) =>
+    page.node.addAnnot(
+      doc.context.register(
+        doc.context.obj({
+          Type: "Annot",
+          Subtype: "Link",
+          Rect: [x1, y1, x2, y2],
+          Border: [0, 0, 0],
+          A: { Type: "Action", S: "URI", URI: PDFString.of(verifyUrl(comm.id, verifyHost())) },
+        }),
+      ),
+    );
+  addLink(margin, 104, margin + font.widthOfTextAtSize(linkText, 11), 124);
+  addLink(width - margin - 120, 36, width - margin, 156);
+  page.drawText("Tap the link, scan the code or type the ID. No match means it is not genuine.", {
     x: margin,
     y: 90,
     size: 9.5,

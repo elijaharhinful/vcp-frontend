@@ -6,8 +6,11 @@ import { useState, useTransition } from "react";
 import { btn, HandNote } from "@/components/brand";
 import { cn } from "@/lib/utils";
 
-// Accepts the bare ID or the whole pasted verify line ("Verify: ABC... · host").
+// Accepts the bare ID, a pasted verify link, or the whole ending of a message.
+// Only the ID is taken from a link, so a link to a fake site is still checked here.
 export function cleanId(raw: string): string {
+  const link = raw.match(/\/verify\/([A-Za-z0-9]{12})(?![A-Za-z0-9])/);
+  if (link) return link[1];
   return raw
     .replace(/^\s*verify:\s*/i, "")
     .split(/[\s·]/)[0]
@@ -46,7 +49,7 @@ export function VerifyForm({ initial = "", note = true }: { initial?: string; no
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
-        maxLength={80}
+        maxLength={300}
         aria-invalid={invalid}
         aria-describedby="vid-help"
         className={cn(
@@ -56,11 +59,11 @@ export function VerifyForm({ initial = "", note = true }: { initial?: string; no
       />
       {invalid ? (
         <p id="vid-help" role="alert" className="mt-2 text-sm font-medium text-npp-red">
-          An ID is exactly 12 letters and numbers. Check the last line of the message.
+          An ID is exactly 12 letters and numbers. Look for &ldquo;Verify:&rdquo; at the end of the message.
         </p>
       ) : (
         <p id="vid-help" className="mt-2 text-sm text-slate-600">
-          Letters and numbers only. Capitals matter.
+          Capitals matter. You can also paste the whole link.
         </p>
       )}
       <button type="submit" disabled={pending} className={cn(btn.primary, "mt-5 w-full py-4 text-[13px]")}>

@@ -1,12 +1,14 @@
 import { CommunicatorCta } from "@/components/account-menu";
 import { Brush, btn, FlagStrip, SiteFooter, SiteHeader } from "@/components/brand";
 import { VerifyForm } from "@/components/verify-form";
+import { InstallSection } from "@/components/install-app";
+import { verifyUrl } from "@/lib/share";
 import { siteOrigin, verifyHost } from "@/lib/site";
 
 const STEPS = [
   "Open the WhatsApp message or letter you received.",
-  'Scroll to the very last line. It starts with "Verify:".',
-  "Type the 12-character code after it into the box above.",
+  'Scroll to the end and find the line that starts with "Verify:".',
+  "Tap the link under it, or type the 12-character code into the box above.",
 ];
 
 export default function HomePage() {
@@ -39,8 +41,8 @@ export default function HomePage() {
               </h1>
               <Brush className="mt-3 w-44 sm:w-64" />
               <p className="mt-6 max-w-md text-[17px] leading-relaxed text-slate-600">
-                Every genuine NPP notice ends with a verify line. Type its 12-character ID to see who issued it
-                and the exact original words.
+                Every genuine NPP notice carries a 12-character ID. Tap its verify link or type the ID here to see
+                who issued it and the exact original words.
               </p>
             </div>
             <div className="mt-10 lg:mt-4 lg:self-start">
@@ -64,6 +66,10 @@ export default function HomePage() {
               ))}
             </ol>
             <p className="mt-6 max-w-md text-sm leading-relaxed text-slate-600">
+              Look at the link before you trust it. A real one always starts with{" "}
+              <b className="font-semibold text-ink">{verifyHost()}/verify/</b>
+            </p>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600">
               No verify line, or the ID is not found? Treat the message as not from the NPP and do not forward it.
             </p>
           </div>
@@ -75,13 +81,17 @@ export default function HomePage() {
                 The polling station executive elections earlier scheduled for 21 March have been moved to Saturday,
                 28 March 2026…
               </p>
-              <p className="mt-2.5 break-all rounded bg-white/70 px-2 py-1 font-mono text-[13px] ring-2 ring-npp-red">
-                Verify: <b>6XJQ6qsiVRxm</b> · {verifyHost()}
+              <p className="mt-2.5 rounded bg-white/70 px-2 py-1 ring-2 ring-npp-red">
+                Verify: <b>6XJQ6qsiVRxm</b>
+                <br />
+                Tap to check: <span className="text-[#0A5C9E] underline [overflow-wrap:anywhere]">{verifyUrl("6XJQ6qsiVRxm", verifyHost())}</span>
               </p>
               <p className="mt-1 text-right text-xs text-[#54656F]">09:14</p>
             </div>
           </div>
         </section>
+
+        <InstallSection />
 
         <section className="border-t border-slate-200 bg-slate-50">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 md:flex-row md:items-center md:justify-between md:px-8">

@@ -28,7 +28,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     robots: { index: false, follow: false },
     alternates: { canonical: `/verify/${encodeURIComponent(id)}` },
-    openGraph: { title, description: PILOT_LINE },
+    // No result in the share card: WhatsApp keeps the card for good, so "Verified
+    // genuine" would sit under edited or later revoked messages. The neutral
+    // site card from the root layout is used instead.
   };
 }
 
@@ -185,7 +187,7 @@ function OriginalText({
           <h2 id="original-title" className="text-xl font-black uppercase tracking-tight">
             Original wording
           </h2>
-          <p className="mt-1 text-sm text-slate-600">Compare word for word with what you received.</p>
+          <p className="mt-1 text-sm text-slate-600">Compare it with what you received. If any word differs, the message was changed.</p>
         </div>
         <CopyButton text={`${body}\n\n${line}`} className={btn.small} />
       </div>
@@ -195,7 +197,9 @@ function OriginalText({
         }`}
       >
         <WaText text={body} />
-        <p className="mt-4 border-t border-dashed border-slate-300 pt-3 text-slate-600">{line}</p>
+        <p className="mt-4 whitespace-pre-line break-words border-t border-dashed border-slate-300 pt-3 text-slate-600">
+          {line}
+        </p>
       </div>
     </section>
   );
